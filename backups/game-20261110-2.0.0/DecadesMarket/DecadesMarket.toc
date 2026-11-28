@@ -1,0 +1,19 @@
+## Interface: 16001
+## Title: Decades Market
+## Author: Zinko
+## Version: 2.0.0
+## X-Website: https://github.com/bottlefedchaney808
+## X-Category: Auction/Economy
+## Notes: Auction-house trading companion: watchlist and price alerts, item tooltip trends, bag value, market movers and a main window (/dm), on top of Auctionator data. Also keeps dumping that data plus your crafting profile and bags to SavedVariables for an external Python pipeline (/dmdump).
+## Dependencies: Auctionator
+## OptionalDeps: DecadesGuildOps
+## SavedVariables: DecadesMarketDB
+## SavedVariablesPerCharacter: DecadesMarketDump
+
+Core.lua
+Data.lua
+Dump.lua
+Watch.lua
+Tooltip.lua
+Minimap.lua
+UI.lua

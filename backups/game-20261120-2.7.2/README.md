@@ -1,0 +1,573 @@
+# Decades Market 2.7.2
+
+An in-game auction-house companion with its **own scanner**, plus the SavedVariables dump
+the external Python pipeline (`wow_market/tools/ingest_wow.py`) has always read. Plain Lua
+5.1, no libs, no XML. Auctionator is **optional**: with it installed it fills in items we
+have not scanned; without it everything works from our own scans.
+
+## What it does
+
+- **Scanner** (`Scan` button in the window header, or `/dm scan`, at the auction house):
+  one `C_AuctionHouse.ReplicateItems()` request, read in small time-budgeted batches, one
+  entry per item. Never automatic. 15 minutes between scans (Auctionator's figure; the
+  server's own limit is unknown), kept in the saved variables so it survives `/reload`.
+  Progress shows in the window; a one-line summary prints at the end and a dump follows.
+- **Window** (`/dm`): a left rail, grouped so it can grow. MARKET: Pulse, Movers. BUY: Sniper,
+  Resets, Vendor flips, Shopping lists. SELL: Post (2.4.0: posts your bags at a smart price),
+  Bags (value plus a posting advisor), My auctions (undercuts, then the posting ledger).
+  CRAFT: Craft profit. ME: Portfolio, Watchlist. Settings. An older saved tab still opens:
+  `ledger` is My auctions, `snipe` is Sniper, `post` is the Post page. The item
+  card adds posting advice, any reset candidate, recipes, a seller lookup and add-to-list.
+  See "Reading the market at a glance".
+- **Watchlist and alerts**, **item tooltips** (price when Auctionator is not printing one,
+  trend, range, verdict, stack value, market price, signals), **minimap button**.
+- **Depth and sell-through data** for the next UI job: `ns.Data.Depth`, `SellRate`,
+  `TimeToSell` (see below).
+- **Dump** for the pipeline: unchanged purpose and safety behaviour.
+- **Analysis board** (global `DecadesMarketBoard`, shape in `DECADES_HANDOFF.md`). The addon carries its own copy
+  in `BoardData.lua` (see "The pipeline board").
+
+Everything that touches an API the client might lack is existence-checked and
+pcall-guarded: a missing API degrades one feature, it does not raise.
+
+## Slash commands
+
+| Command | Does |
+| --- | --- |
+| `/dm` | open / close the window |
+| `/dm scan` | scan the auction house (must be open; 15 min apart). `scan force` overrides our own limit, `scan cancel`, `scan status` |
+| `/dm scantest` | debug: one scan attempt with the auction house **closed**, watched for 30s; prints what the call returned, whether `REPLICATE_ITEM_LIST_UPDATE` arrived and how `GetNumReplicateItems()` read before and after. Shares the scan cooldown. If rows arrive they are processed as a normal scan. The outcome is saved in `DecadesMarketDB.scan.tests` |
+| `/dm storeinfo` | size and age of our price store |
+| `/dm show`, `/dm bags`, `/dm open <page>`, `/dm item <link\|id>` | open the window, one page, or an item card. Pages: pulse, movers, sniper, reset, flips, lists, sell, bags, auctions, craft, portfolio, watch, settings |
+| `/dm smart <link\|id> [qty]` | the suggested posting price for an item with every reason that moved it (`window` opens the Post page) |
+| `/dm flips` | vendor items that sell for more on the auction house, from your last scan (`window` opens the page) |
+| `/dm season` | the market-wide weekday price pattern from your recorded scan days |
+| `/dm snipe`, `/dm post`, `/dm undercut`, `/dm reset`, `/dm craft`, `/dm portfolio`, `/dm list`, `/dm sellers` | the trading tools, in chat. Add `window` to open that tool's page (`/dm sellers <item> window` opens the card) |
+| `/dm watch <link\|id> [below <price>] [above <price>]`, `/dm unwatch`, `/dm watchlist` | watchlist. Prices: `12g50s`, `1.5g`, `50s`, bare number = gold |
+| `/dm buy <link\|id> [qty] [max price]`, `/dm buy cancel`, `/dm buy log` | open the Buy panel on an item; let go of a held price; the last purchases |
+| `/dm minimap` | show or hide the minimap button |
+| `/dm dump` or `/dmdump` | force a dump now |
+| `/dm status` or `/dmdump status` | dump state, Auctionator link, saved set |
+| `/dm help` | list every command |
+
+## Buyout answers and quote hold time (2.7.2)
+
+Both come from TradeSkillMaster 4.15.9, whose code supports this client (interface 16001). Only the facts about the
+game were taken; no TSM code is in the addon.
+
+- **A gear-item buyout now ends on the answers TSM waits for**: `BIDS_UPDATED`, `AUCTION_CANCELED` for the auction
+  bought (or with no ID; another auction's ID is one of yours selling and is ignored), the system line "Bid accepted."
+  (`ERR_AUCTION_BID_PLACED`), the "You won an auction for ..." line, or the AuctionWon notification. The 2.6.0 signals
+  (`AUCTION_HOUSE_PURCHASE_COMPLETED`, the gold leaving) still count. Each answer is traced as `buy answer` with the
+  signal's name, so the live trace shows which one this client sends.
+- **Refusals end at once.** The error lines TSM treats as a refused purchase (`ERR_AUCTION_DATABASE_ERROR`,
+  `ERR_AUCTION_HIGHER_BID`, `ERR_ITEM_NOT_FOUND`, `ERR_AUCTION_BID_OWN`, `ERR_NOT_ENOUGH_MONEY`, `ERR_ITEM_MAX_COUNT`)
+  end a buyout or a commodity Confirm at once (`buy refused` in the trace). Any other error line still waits 2 seconds
+  for the gold to leave, as before.
+- **A held commodity price lasts as long as the house says.** `C_AuctionHouse.GetQuoteDurationRemaining()` is read
+  when the quote arrives (and again on a re-quote); the price is let go 1 second before that, never later than
+  60 seconds. The Buy panel's sentence says how long is left. Without an answer from the client the old 30 seconds
+  apply. The trace row `buy hold` records what the house said.
+
+## Buying across price levels (2.7.1)
+
+- **Buy all.** When a line wants more than its cap reaches (200 Silk Cloth at a cap of 1s 89c, 60 listed under
+  it), the panel says what the whole amount costs across every price level and shows a **Buy all** button
+  ("All 200: 3g 84s"). One click asks the house for all of it; Confirm is still a second click. The house may
+  ask up to 2% more than the search showed; a dearer answer is let go. The line's cap is not changed.
+- **A moved price is held, not thrown away.** 2.7.0 let go of any quote over what the search showed and
+  searched again, cutting the quantity each time while the cheap units went on selling. Now the quote is held and the
+  Confirm button shows how far it moved ("Confirm: 122 for 2g 23s (+4.7%)"). A quote whose average is over
+  the cap is still let go. The house's quote is one total, so the cap is held against the average unit price.
+- **Confirm guard.** Quotes come back in 0.1-0.25s, faster than a double-click. Confirm now ignores clicks for
+  0.6s after a price arrives or changes, and refuses a click made on a price that changed since it was drawn.
+  A price the house re-quotes while it is held is updated and tested again.
+- A price level that holds some of your own units no longer hides the other sellers' units at that price.
+
+## Item versions, search by name, the close hitch (2.7.0)
+
+- **Versions.** Weapons and armour that come as "Cruelian Ring of the Boar", "... of the Hawk" share one item ID
+  but not one price. Your scan now prices every version separately (this client puts the "of the X" in the item
+  link's bonus IDs). The Sniper judges each version on its own listings and history, so a cheap "of the Monkey"
+  is never shown as a snipe against the "of the Boar" price. A version needs 3 listings, 3 units (the Sniper's GEAR
+  VERSION MIN field, 1-50) and 3 of its own scan-days before the Sniper trusts it. The item card has a **Versions** section: hover a line for that version's
+  stats, Shift-click to link it, Buy to buy exactly that version. The tooltip shows the hovered version's price.
+  The Buy panel only buys auctions whose own link is the version asked for. Watch alerts, shopping lists, movers
+  and posting advice still use one price per item ID.
+- **Search by name.** The header search, Watchlist add and Shopping list add take part of a name; matches drop
+  down as you type. Slash commands take names too (`/dm buy cruelian ring of the boar 1 5g`).
+- **The hitch on leaving the auction house.** The SavedVariables dump for the Decades pipeline is now built at
+  logout or `/reload` (the only time the game writes it), not when the auction house closes.
+
+## Buying (2.6.0)
+
+Every page that recommends a purchase can now buy it, through one **Buy panel** that docks beside the window
+(or beside the auction house when the window is closed; drag its title to move it, Esc closes it).
+
+| Where | What it puts in the panel |
+| --- | --- |
+| **Alt-click any item row, on any page** | that item. Pages with their own numbers use them (below); elsewhere 1 unit with the market price as the cap |
+| Sniper: **Buy** on each row, **Buy all** in the footer | the row's units, capped at its "buy up to" price (Buy all: the first 40 rows) |
+| Resets: **Buy out** on the detail, Alt-click a row | every unit up to the chosen clear-to price, capped at that price |
+| Shopping lists: **Buy this list**, Alt-click a line | each line's wanted quantity at its own cap |
+| Craft profit: **Buy materials**, Alt-click a recipe | the recipe's materials, with the **packs** stepper |
+| Craft to vendor: **Buy materials**, Alt-click a recipe | the same, starting at as many packs as still pay |
+| Item card: **Buy** beside Back, and **Buy** in the shopping-list box | 1 unit at the market price, or the quantity and price typed in the box |
+| `/dm buy <item> [qty] [max price]` | that line. `/dm buy cancel` lets go of a held price, `/dm buy log` lists the last purchases |
+
+**How a line is bought.** Your scan has no auction IDs and is minutes old, so nothing is bought from it. Each line is
+first **searched live** (one search request; the panel does this by itself for the line it is on, once the house is
+open). Only listings **at or under the line's cap** are ever bought, never your own.
+
+- *Commodities* (materials and other stackables): two clicks. **Buy N for X** asks the house for the price of the units
+  at or under the cap. The house answers with a price; if that price is over the cap it is let go at once, and nothing is
+  bought; the same when it is more than 2% over what the search showed (the cheap units sold meanwhile), and the line is
+  searched again. **Confirm** pays it. A price left unconfirmed for 30 seconds, the panel closing, the house closing or a new
+  basket all let it go (`CancelCommoditiesPurchase`), so nothing is left half-open.
+- *Other items*: one auction per click, the cheapest at or under the cap first. An auction that was refused is not tried
+  again.
+- Purchases arrive in your **mailbox**. A purchase the house never reports within 20 seconds is not counted; the line
+  says to check the mailbox before buying more of it.
+- While a purchase is waiting, the addon sends nothing else: no post, cancel, scan, seller lookup or owned-auctions
+  request (and a post in flight holds the buy back the same way).
+
+**Packs.** One pack is the materials for one craft. Choose how many with `-` / `+` / `+10` or type a number. Every
+line is re-planned from your scan the way Craft to vendor plans it: scanned listings cheapest first while they are not
+dearer than a merchant, the merchant for the rest. The cap is the dearest scanned listing that plan reaches **plus 5%**,
+never above a merchant's price. Units a merchant sells cheaper are shown as MERCHANT (buy those at a vendor). **Use
+bags** (on by default) takes what you already carry off first. A cap you type yourself is kept when the packs change.
+
+Every purchase is logged in `DecadesMarketDB.tools.buyLog` and in the post trace (`/dm posttrace`, rows starting
+`buy`). Tested against a strict mock of the buy calls (the quote must exist before Confirm, no second purchase while
+one is held, every request sent while one is held is counted), built from Auctionator 346's buying code on this
+client. That the live client accepts these calls, and which event reports a finished item buyout, is **not proven yet**.
+
+## Posting (2.4.0)
+
+The **Post** page (SELL > Post, `/dm post window`, or "Post this" on the Bags page) lists what you carry that
+can be sold, each with a smart price and a word of advice (POST, HOLD, VENDOR, NO BOOK). Click an item for
+the price points (Smart, Undercut, Market, Patient +10%, Premium +25%) with the queue ahead, the time-to-sell
+estimate and what you keep; click one to use it, or type your own price. Quantity and duration are filled in
+and yours to change. **Post** sends one post per click: the client only accepts a post from a real click, so
+there is no "post everything" button, and after a post the button waits until the bags have caught up.
+
+- Posting needs the auction house open. The button is never hidden: when it is off, hovering says why
+  (closed, throttled, not enough gold for the deposit, a bad price or quantity).
+- A price that nets less than a vendor pays, or under half the market price, asks for a second click.
+- Commodities go through `C_AuctionHouse.PostCommodity`, everything else through `PostItem` with a buyout
+  and no bid, the same calls Auctionator makes on this client. Durations on this client are 2h / 8h / 24h.
+- Every post is logged (`DecadesMarketDB.tools.postLog`: price, quantity, which price point, the market and
+  cheapest price at the time) so the suggestions can later be checked against what sold. The ledger still
+  records the auction itself when the game reports your auctions.
+- "Last time" under the item name is the ledger's newest row for it: your price and whether it sold.
+
+**The smart price** (`ns.Tools.SmartPrice`, `ToolsPrice.lua`). An anchor read off the order book, moved by
+small capped adjustments, snapped back onto the book, then guarded. Every step is shown with its size.
+
+1. *Anchor.* With fair or good sell-through evidence: just under the highest price level buyers have been
+   reaching within half of the longest auction, never above market + 25%. Without it: 1% under the cheapest
+   listing when the book is tight (cheapest within 10% of the market price), else the market price (the
+   cheap end is bait or a stray listing).
+2. *Adjustments*, together never more than +10% / -4%:
+   - **Momentum**: half of what the recent daily rate would move the price while the auction waits, at most
+     6% either way; half weight when the move is fading or reversing, none when quiet; a spike is chased by
+     at most 2%. With only 3 recorded days the **trend** stands in (1% per strength step).
+   - **Range**: +2% in the lowest fifth of the 14-day range and not falling; -1% in the top fifth and not rising.
+   - **Supply**: +-1.5% when listed quantity fell or rose 15% or more over the recent days.
+   - **Weekday**: half of the gap to tomorrow's weekday when the auction lives into it, at most 3%.
+3. *Snap.* A listing up to 3% above the target is worth sitting just under (same queue, more gold). A price
+   is never left on top of an existing listing (a tie waits behind it).
+4. *Guards.* Never below your own auction when you already hold the cheapest; never where a vendor would pay
+   more; when a recipe's materials have an exact cost, never below the price that covers them after the 5%
+   cut unless that price is more than 25% above the market (then the price is left and the page says so);
+   with sell-through evidence, stepped down until the estimate fits inside one auction.
+
+Beside the price: **HOLD** when the price is climbing 3% a day or more and not slowing, or a weekday within
+three days usually runs 4% or more above today's (you can still post); a line when the price is falling
+and not slowing; a smaller **quantity** when you hold more than 1.5 times what the market takes in one
+auction (the rest would expire and lose its deposit); the shortest **duration** that leaves twice the
+estimated time to sell; and a **confidence** word with what holds it back.
+
+**Weekday pattern** (`ns.Tools.Season`, `/dm season`). Market-wide, from the last 35 days of recorded days
+(five 7-day blocks): each item's daily low against its own average, averaged per date across items, each
+date measured against its own 7-day block so a market that is simply rising does not look like a weekday
+effect. It says nothing before 2 full weeks of scans, and nothing when the best and worst weekday are under
+1% apart. Grades stay 2 weeks low, 3 fair, 4 good. The price store keeps 35 days, so four full weeks and a
+grade of good can come from your own scans. It is not per item: one item has a handful of points per
+weekday, the whole market has thousands.
+
+**2.5.0.** On My auctions, an undercut row has two buttons. **x** cancels that auction: the first click
+states the cost (the deposit is not returned, plus a cancel fee when the client reports one) and that the
+items come back by mail; the second click cancels. One cancel per click, and only from that click. **post**
+opens the Post page for the item. The items have to be collected from the mailbox before they can be posted
+again. Cancels are logged in `DecadesMarketDB.tools.cancelLog`.
+
+When a recipe's materials have an exact price, the smart price will not sit below the price that covers
+those materials after the 5% cut, unless that price is more than 25% above the market. Above that the price
+is left alone and the Post page says the market is below what the materials cost today. The materials may
+have been farmed. The price store keeps 35 days, so the weekday pattern can reach good from your own scans.
+The window still draws 14 days.
+
+**2.5.5.** The 2.5.4 trace from the live client: Flint and Tinder x5 started a multisell (AUCTION_MULTISELL_START) and then nothing came back; Release / `/dm unstick` (CancelSell) did not free the house, the throttle stayed not-ready, and only a reload cleared it. Every jam on record was an item (not a commodity) posted with quantity above 1; no single post ever jammed. So an item now posts **one unit per click** (the quantity box caps at 1 for it), and the addon never starts a multisell. The trace also records the throttle events, `UI_ERROR_MESSAGE` text, auction-house open/close, loads, refused posts and each CancelSell call, with sub-second times (400 rows).
+
+**2.5.4.** The cause, as first understood of "the auction house is busy" after posting: an item that is not a commodity, posted with a quantity above 1, is listed by the game as that many auctions, one at a time (a multisell). The house refuses every other post until it finishes. Blizzard's sell frame calls `C_AuctionHouse.CancelSell()` to free it when it hides; posting from our page, nobody did, so a multisell that stalled left the house busy for every addon until logout. Now every post is tracked until its last auction is created (or the multisell finishes, fails, or errors). While it runs the addon sends nothing else: no second post, cancel, scan, owned-auctions request or seller lookup. The Post button shows the progress. If nothing happens for 8 seconds it turns into **Release**, which calls `CancelSell`; `/dm unstick` does the same from chat, and closing the auction house does it too. `/dm posttrace` prints the last post events (also saved as `DecadesMarketDB.postTrace`) for a post that still sticks.
+
+**2.5.3.** A post the game wants confirmed stays busy until you click Accept on the auction house dialog. 2.5.2 confirmed it in the same click and hid that dialog, so the house stayed busy until logout. The dialog is left up, and its Accept is what finishes the post.
+
+**2.5.2.** Some posts greyed out the Post button and then every auction-house action answered that the house was busy, until logout. A post call that returns true has not posted: the client is holding it and fires `AUCTION_HOUSE_POST_WARNING`.
+
+**2.5.1.** Three faults in My auctions, all found from the owner's report that the cancel button did nothing.
+
+- The client only knows your auctions after `C_AuctionHouse.QueryOwnedAuctions` has been answered. The addon
+  never sent it, so unless the default Auctions tab or Auctionator's Cancelling tab had been opened, the page
+  showed the list of an earlier visit, a post never reached the ledger, and the house refused every cancel
+  ("To cancel an owned auction it must have been loaded by QueryOwnedAuctions", Auctionator 346). It is now
+  sent when the auction house opens, after each post and cancel, and when the page is shown with a list older
+  than 20 seconds; never during a scan or while the house is throttled, and at most once every 3 seconds. A
+  cancel from a list that is not live is refused with its own reason (`notloaded`) and the list is asked for.
+- `buyoutAmount` of an active owned auction is the price of ONE unit, and of a sold row the whole payment.
+  Both readers divided the active one by the quantity, so 27 fish at 10c read as 0c each and the undercut
+  check compared the wrong price. Fixed in `Ledger.lua` and `ToolsSell.lua`; a ledger row still listed is put
+  right the next time the list arrives. Rows of auctions that already ended keep the old number.
+- A partly sold commodity auction is listed as sold rows plus the active remainder under one auctionID. The
+  cancel found the sold row first and answered "already sold". The active row now wins, in the ledger too.
+
+The second button is **repost**: it opens the Post page on that item, with its suggested price, even when
+none of it is in your bags; the page says so and Post switches on when the mail is collected. A cancelled row
+leaves the list at once and returns if the house does not confirm the cancel within 10 seconds.
+
+None of this is a forecast. It has not been measured against real sales yet; that is what the post log is for.
+
+## Vendor flips (2.4.0)
+
+BUY > Vendor flips, or `/dm flips`. Every vendor price the addon knows (`Data.VendorBuy`: recorded when a
+merchant window opens, unlimited stock only, Auctionator's vendor cache as the fallback) against your last
+scan: you would post 1% under the cheapest listing, the profit is that after the 5% cut minus the vendor's
+price. Rows need 5c and 15% per unit; an auction price over 50 times the vendor's with fewer than 3 listings
+is left out. Sorted by profit per day where there is sell-through evidence (weighted by how good it is),
+then by return; THIN and NO BOOK are flagged. The list can only hold items whose vendor you have visited.
+
+This is the tool that used to be reachable only as Movers > Pipeline > Flips, where it showed the desktop
+tools' board and nothing when the board was missing or old. That view is still there; this page needs no board.
+
+## Crafting flips (2.5.1)
+
+BUY > Vendor flips > **Craft to vendor**, or `/dm craftflip [known|profession]`. Every recipe the addon knows
+whose product a vendor pays more for than its materials cost. A vendor takes any quantity at a fixed price
+with no cut and no deposit, so nothing here depends on someone buying your auction.
+
+- **Vendor pays** is the client's own sell price of the product (`Data.VendorSell`) times the units one craft
+  makes. Prices of products the client has not loaded yet arrive within a few seconds; the note counts them.
+- **Materials** are bought the cheapest way: exactly scanned listings cheapest first for as long as they do
+  not cost more than a merchant, the merchant for the rest.
+- **Crafts** is how many crafts in a row still pay, each priced off the listings the earlier ones left: the
+  n-th craft counts while it adds less to the bill than the vendor gives for it. `+` means the count stopped
+  where the exact listings end. `no limit` means every material is merchant-sold. **Total** is the profit over
+  those crafts.
+- The line under the list is the shopping list for the selected recipe: units of each material, where to buy
+  them, and the highest unit price worth paying.
+
+A row marked `~` has a material with too few exact listings for even one craft; it is listed, not counted.
+Limits: the prices are those of your last scan and other players are buying the same materials; the recipe
+catalog may list a product this server prices differently, so sell one before buying materials for many;
+recipe skill-ups, cooldowns and the time to craft are not counted.
+
+## Price source
+
+Settings tab, three buttons (setting `priceSource`: `auto`, `own`, `auctionator`), and beside them four plain
+lines that state what each source holds right now, read off the real tables: items, recorded days, when it
+was last scanned, what the window is showing and how deep the history is.
+
+```
+PRICE SOURCE
+[ My scans + Auctionator ] [ My scans only ] [ Auctionator only ]            [ Run price dump now ]
+My scans: 5,271 items, 1 recorded day, last scanned 15m ago
+Auctionator: 5,557 items, 5 recorded days, newest today
+Showing 5,687 items: 5,271 from your scans, 416 from Auctionator.
+History: up to 5 days per item, the older 4 days imported from Auctionator.
+```
+
+- **My scans + Auctionator** (`auto`, default): per item, whichever entry was seen more recently (the later
+  recorded scan-day), ours on a tie; Auctionator's fills in the items we have not scanned.
+- **My scans only** (`own`): only the items our scanner priced, and only our prices. Auctionator's *earlier days*
+  are still offered as history for those items (see below), because a brand-new store has one recorded day and
+  would otherwise show no trend, no movers, no momentum and no category colours for days. Before 2.3.0 `own`
+  ignored Auctionator completely, which is why choosing it made the movers, the breadth bar, the trends and the
+  category tiles go blank (the store's keys and prices were fine; only the history was missing).
+- **Auctionator only** (`auctionator`): Auctionator's table alone; our scans are ignored.
+
+**Imported history.** In `auto` and `own`, days Auctionator recorded and our store lacks (and that are not newer
+than our own latest day) are added to an item's history. That view is built when the table is read; our saved
+store is never rewritten and a day we recorded is never replaced. Imported days have a low, a high and a
+quantity, and no market price or auction count, so a series made of them is measured on the minimum. They are
+marked `imported` in `Data.History`, counted in `Data.Trend(id).imported`, and the item card says "N of the M days
+are Auctionator's earlier prices, imported". Tooltips, window, watchlist and the dump all follow the source
+setting (the dump's price rows are unchanged by the history view).
+
+**Honest empty states.** With one recorded day and nothing to import there is genuinely nothing to compare. The
+window says so in words instead of looking broken: the breadth bar reads "needs a 2nd scan day", the Movers tab
+explains ("Nothing to compare yet ... movers appear with your second scan day"), the heatmap shows neutral tiles
+and a line that colour arrives with the second day of scans.
+
+**The scan report.** The line printed when a scan completes is followed by two lines that connect it to what you
+see ("My scans: 5,271 items, 1 recorded day ... (5,161 seen by this scan, the rest kept from earlier scans)" and
+"Showing ... History: ..."); the same lines come from `/dm scan status` and `/dm storeinfo`, and the strip at the
+top of the window reads "Scan 15m ago: 5,161 items".
+
+The dump's `prices_from` says which was used: `own_scan`, `merged_scan` (auto with both),
+`db_table` / `realm_savedvar` (Auctionator). See [DUMP_SPEC.md](DUMP_SPEC.md).
+
+## The pipeline board
+
+The Movers tab's **Live / Pipeline** toggle and the tooltip's pipeline signals read `DecadesMarketBoard`. It used
+to be defined by another addon (DecadesGuildOps) from a file our exporter wrote; that addon's update removed the
+file. From 2.3.0 this addon carries its own: `BoardData.lua`, generated by `tools/export_decades.py` and refreshed
+by `tools/wowd.py` on every cycle, listed in the toc after `Core.lua` and before `Data.lua`. It keeps the board in
+`ns.BundledBoard` and sets the global only when none exists or the existing one has an older `generatedAt`;
+`Data.Board()` returns whichever of the two is newer (the global on a tie), so a board another addon defines is
+never clobbered by an older one. **The `BoardData.lua` in the installed addon folder is what a sync step must
+overwrite** to refresh the board in game (a `/reload` loads it); the pipeline never writes into the game folder.
+`generatedAt` is the time the exporter ran, not the time of the data behind it.
+
+With no board at all the Pipeline button is still there, disabled, with a line beside it and a tooltip saying why
+and what produces a board (`run_watcher.bat` / `tools/wowd.py` writes `BoardData.lua`). The Live view works
+without it. `Data.BoardState()` reports which copy won and how old it is; the view says "(carried by this addon)"
+and flags a board over two days old.
+
+## Our price store
+
+Account-wide saved variable `DecadesMarketPrices`, one record per realm, keyed by itemID
+(a string, like Auctionator). **Random-suffix gear shares one entry per itemID** ("of the
+Eagle" and "of the Bear" versions are priced together; the minimum is the cheapest of
+them). Each entry uses Auctionator's layout: `m` (current minimum buyout per unit),
+`h[day]` / `l[day]` (highest / lowest of the day's lows, `l` only when different),
+`a[day]` (most units listed that day), same day epoch. Beside them: `n` (auctions listed),
+`mk` (market price: the unit price at which the cheapest 15% of listed quantity is
+covered, so one bait listing cannot drag it down; for very deep markets it is a lower
+bound), the price ladder `ld`/`lx`/`lt`, and sell-through accumulators `sr`. History is
+pruned at 35 days. Measured with ~4,900 items: 2.4 MB after the first scan, +about
+0.15 MB per extra day with one scan a day, so roughly 7.5 MB at steady state, more if
+you scan several times a day (every extra scan on a day adds `l` entries).
+
+Rows with a buyout of 0 (bid-only) are skipped. Unit price is `floor(buyout / count)`.
+
+## Depth (order book)
+
+`ns.Data.Depth(id)` returns the cheapest-first ladder of the latest own scan:
+`{ price, qty, cum, bucket }` per level, with `.total`, `.auctions`, `.scanned`, `.exact`,
+`.market` on the array. The first 8 levels are exact unit prices; the rest are up to four
+premium buckets (to +10%, +25%, +50%, beyond) labelled by the lowest price they hold, so
+at most 12 levels (36 numbers) per item. Empty for items that come from Auctionator.
+`ns.Data.UnitsAtOrBelow(id, price)` answers "how many units are listed at or below X"
+(exact within the exact levels; a bucket counts whole once its lowest price is within
+reach). The ladder is also written to the dump (`depth`).
+
+## Time to sell (an estimate)
+
+Replicate rows carry no auction ID, so single auctions cannot be followed. The signal is the
+change of an item's ladder between two scans. Units that vanish from a price level either
+sold, were cancelled or expired. Method (the same text is in `Store.lua`):
+
+- A pair of scans more than 12 hours apart is discarded. Twelve hours is a cap on the gap
+  between two scans: beyond it too much of the book has turned over to compare. The shortest
+  auction on this client is 2 hours; the time-left bands below already keep an expired auction
+  out of the count. A pair under 6 minutes apart is discarded too. The reason is counted in
+  `DecadesMarketPrices.realms[realm].pairs` / `pairTotals`.
+- Each level records the shortest time-left band among its auctions. A level only counts
+  when no auction in it could have expired in the interval (the interval is below the
+  band's lower bound: 0 / 0.5 / 2 / 12 hours).
+- Levels are grouped by how far above the previous scan's cheapest price they were: at
+  market (to +2%), to +10%, +25%, +50%, beyond. A group counts when at least half its
+  units are testable; units that disappeared are scaled up to the whole group. New
+  listings are never subtracted, so heavy relisting makes the rate too low and cancels
+  make it too high.
+- Older evidence fades (x0.95 per new pair).
+- `ns.Data.SellRate(id)`: per-group rate (units/hour) with its evidence (units, hours,
+  pairs) and an overall grade. `ns.Data.TimeToSell(id, price)`: hours = units listed at
+  or below `price` / the summed rates of the groups up to `price`'s group (buyers take the
+  cheapest units first, so a unit waits behind everything cheaper). Returns `nil` plus a
+  reason whenever the evidence is not enough, never a made-up number. Grades: none, low
+  (2 pairs, 2 hours, 3 units sold), fair (4 / 8 / 10), good (8 / 24 / 30).
+
+It only gets better with repeated scans, ideally a few hours apart and several times a day.
+
+## Vendor prices and your auctions
+
+- **Vendor prices**: two different numbers, kept apart. `Data.VendorBuy(id)` is what a
+  merchant *charges*: recorded whenever a merchant window opens (`ns.db.vendor`), only for
+  unlimited-stock items with a plain gold price, per unit, Auctionator's cache as the fallback
+  (the cost side of a vendor-to-AH flip, and what the dump's `vendor_prices` carries).
+  `Data.VendorSell(id)` (also `Data.Vendor`) is what a vendor *pays you*: the 11th return of
+  `C_Item.GetItemInfo`, which needs the item cached. The "Vendor it / Sell on AH" verdict in the
+  tooltip and the Bags tab compare the AH against that one; when it is unknown (item not cached
+  yet, or it cannot be sold) there is no verdict, never a verdict from the merchant's price.
+- **Your auctions** (`ns.db.ledger`): fed by `OWNED_AUCTIONS_UPDATED`, so auctions posted
+  through the default UI count. The first list seen is a baseline (those were posted at
+  unknown times); later new auctions become rows with their unit price, quantity and state
+  (`active`, `sold`, `gone`). Auctionator's older posting history is merged in before the
+  first ledger row.
+
+## Reading the market at a glance
+
+Everything below comes from one place (`Data.lua`), so a trend arrow means the same thing in a
+list row, a category tile, the item card and the tooltip.
+
+**Trend classification** (`Data.Classify`, `Data.Trend(id)`). The change is the current price
+against the average of the *earlier* recorded days of the 14-day window (the same number as the
+percentage in the lists).
+
+- Fewer than 3 recorded days: "Not enough history", no arrow direction. One or two points are never guessed from.
+- Under 3% either way: flat (a grey bar). 3% to 8%: *drifting* (a small arrowhead). 8% to 20%: *moving* (arrowhead with a shaft). 20% or more: *spiking* (a doubled arrowhead with a shaft).
+- 20% or more is always "Spiking" (up) or "Crashing" (down).
+- Otherwise, if the 14-day range is at least 10% wide and the price sits in its lowest fifth and is not falling: "Bottoming"; in its top fifth and not rising: "Topping".
+- Otherwise "Drifting up" / "Rising", "Drifting down" / "Falling", or "Flat".
+
+Green is up, red is down, grey is flat; an arrow for a price that is more than 3 scan-days old is drawn faded.
+
+**Which price** (`Data.BasisOf`). The card still shows the cheapest listing. The trend, the
+change strip and momentum use the market price when the latest run of recorded days all have one
+(3 days for the trend and the changes, 4 for momentum), and the day's low otherwise. Auctionator
+days and days recorded before 2.2.0 can only offer the low. One series never mixes the two: a
+change whose reference day has no market price is left blank rather than compared against a low.
+
+**Movers** (`Data.LocalMovers`). A true percent, `(today - earlier) / earlier`, never a log
+return. The two days are the item's latest recorded day and the one before it. The market price
+is used when both days have one; otherwise the minimum. An item is left off both lists when
+either price is under 50 copper, the latest day is more than 3 scan-days old, either day listed
+fewer than 10 units, or (when that day's auction count was recorded) either day had fewer than
+3 auctions. Unknown quantity is not evidence. The Movers tab sorts by biggest move, by momentum,
+or by "just starting" (state Building, in the list's direction).
+
+**Momentum** (`Data.Momentum`, `Data.MomentumFor`). Whether the move is gaining or losing force.
+Only the latest run of recorded scan-days counts, and a gap of more than 3 days ends the run.
+Fewer than 4 days in that run, or a last scan more than 3 scan-days old: "Not enough history",
+and no number.
+
+- The recent rate is the per-day change over the last two steps. The earlier rate is the per-day
+  change over everything before that. A rate under 1% a day counts as not moving.
+- Neither moving: Quiet. Recent still and earlier moving: Fading. Recent moving and earlier
+  still: Building. Opposite directions: Reversing. Same direction: recent at least 1.25x the
+  earlier rate is Building, at most 0.8x is Fading, otherwise Steady.
+- The streak is how many latest steps in a row moved at least 0.5% the same way as the latest step.
+- The score is -100 to +100. Positive means upward force is gaining. It is 40% speed (5% a day
+  is full), 30% acceleration (4% a day is full), 20% streak (5 days is full), and 10% supply
+  when quantity is known at both ends of the recent window (quantity down 25% is full bullish,
+  up 25% is full bearish). Without quantity the other three are rescaled. Quantity changes the
+  score only, never the word.
+
+The item card draws a centre-zero meter, the word (Building, Steady, Fading, Reversing, Quiet),
+and one sentence. A fading move is drawn fainter. The tooltip does not add a line for it.
+
+| Reading | What it needs |
+| --- | --- |
+| Trend arrow and word | 3 recorded days inside the 14-day window |
+| 1-day change | a scan on the previous day (no stand-in) |
+| 3-day change | a scan 3 days back, or 4 |
+| 7-day change | a scan 7 days back, or as far as 9 |
+| 14-day change | a scan 14 days back, or as far as 17 |
+| Momentum | 4 recorded days with no gap longer than 3, and a scan within the last 3 days |
+
+"Recorded days" are days a scan actually happened. Days you do not scan are gaps, and nothing is invented to fill them. In `auto` and `own`, Auctionator's earlier days count toward this (marked imported) for the items our scanner has priced.
+
+**Change over 1, 3, 7 and 14 days** (`Data.Changes(id)`). History has one point per recorded
+scan-day and gaps. "N days ago" is the latest recorded day minus N. If that exact day was not
+scanned, the nearest *earlier* recorded day within a tolerance stands in for it (1 day: none,
+3 days: 1 day, 7 days: 2 days, 14 days: 3 days); a later day is never used, and with no
+qualifying day the card shows a muted dash and "no history that far". When a stand-in was used
+the cell says so ("vs 4d earlier").
+
+**Range bar** (`Data.Range(id)`): the 14-day low to high, a gold marker for the current price and
+a white tick for the average. The caption says "Cheap right now" in the lowest fifth,
+"Expensive right now" in the highest fifth. Rows in Bags, Watchlist, Ledger and the category view
+carry a compact version.
+
+**Categories** (Pulse, "Categories"): a market heatmap of herbs, ore and metal, cloth, leather, enchanting,
+gems, food and cooking, consumables, other trade goods, weapons and armor, everything else, and an
+"Uncategorised" remainder for ids the client does not know. Grouping uses the item class from
+`C_Item.GetItemInfoInstant`, done lazily (400 items per window paint, a progress line while it
+runs).
+
+```
++-----------------------------+-------------+--------------+
+| WEAPONS AND ARMOR     ^^    | GEMS        | LEATHER      |
+| -15.2%                      | -10.2%      | -9.5%        |
+| Falling                     |             +--------------+
+| Fading  -  42 items         |             | CONSUMABLES  |
++--------------+--------------+-------------+ -13.5%       |
+| FOOD AND     | ENCHANTING   | ORE   -9.3% |              |
+| COOKING ...  | -11.8%  ...  |  ...        |              |
++--------------+--------------+-------------+--------------+
+CHANGE VS EARLIER DAYS   [red ## ## ## ## ## grey ## ## ## ## ## green]   Area = value listed on the AH
+                          -10% or worse           0              +10% or better
+```
+
+- **Area** is the value listed on the auction house: units listed on the latest day times the unit price (the
+  market price where our scanner has one, so a bait listing cannot inflate it). Each item counts at most the 99th
+  percentile of all item values (one 10-million-gold price must not own the map), and a category gets at least
+  2.5% of the area so a small one can still be seen and clicked. A squarified treemap lays the tiles out; it is
+  deterministic (same numbers, same rectangles), so tiles do not jump between repaints.
+- **Colour** is the median move of the category's items against their earlier days on one diverging scale: deep red,
+  a neutral slate, deep green, saturating at +-10% for a category and +-25% for a single item. No data is the
+  neutral slate too. This is the one place with saturated fills; every fill is dark enough for light text
+  (contrast at least 4.5:1, checked at every intensity in the rig).
+- **Tile text** degrades with size: everything (name, change, arrow and trend word, a centre-zero momentum bar
+  and word, item count, sparkline), then name and change, then the name alone, then colour only. The detail is
+  always on hover (change, trend, the momentum sentence, items and listed value, share of the map).
+- **Momentum hint** is `Data.MomentumFor` run on the category's index series: the bar points right when upward
+  force is gaining, left when it is losing; it appears when the category has 4 recorded days in a row.
+- **Click** a tile for that category's items as a second-level heatmap (largest 60 by weight plus one "+N more"
+  tile, the same colour scale at +-25%); `List` flips to the sortable list (biggest movers first), `Map` back.
+- **Thin data.** With one recorded day nothing has a change to colour by: the tiles are neutral and sized by
+  weight, and the legend is replaced by the line "Colour arrives with the second day of scans".
+
+**Order book and time to sell** (item card). The book draws units per price level cheapest first
+with the running total, the market price marked with a gold edge and the premium buckets faded and
+labelled by their lowest price. Time to sell shows an estimate at five price points (1% under the
+cheapest, the cheapest, the market price, 10% and 25% above) with its confidence grade and one
+sentence on what it rests on. With no own scan (price from Auctionator) or no evidence yet the
+panel says what is needed instead ("Needs a few scans a few hours apart").
+
+## Files (toc load order)
+
+`Core.lua` namespace, SavedVariables, message bus, slash router. `BoardData.lua` the generated pipeline board
+(see above; do not edit). `Data.lua` every lookup
+and the source selection. `Store.lua` our price store, ladder and sell-through maths.
+`Dump.lua` the dump. `Scan.lua` the scanner. `Ledger.lua` vendor prices and auction
+ledger. `Tools*.lua` the trading tools (`ToolsPrice.lua` smart price and weekday pattern,
+`ToolsPost.lua` the one place that posts, `ToolsBuy.lua` the one place that buys, `ToolsFlips.lua` vendor flips). `Watch.lua`,
+`Tooltip.lua`, `Minimap.lua`, `UI.lua` and the `UI*.lua` pages (`UIPost.lua`: Post, Vendor flips; `UIBuy.lua`: the Buy panel).
+
+SavedVariables: `DecadesMarketDB` (account-wide: settings, watchlist, snapshots, scan
+bookkeeping and scantest results, vendor prices, ledger), `DecadesMarketPrices`
+(account-wide: our price store) and `DecadesMarketDump` (per character, the pipeline's
+input; format in [DUMP_SPEC.md](DUMP_SPEC.md)).
+
+## Dump safety behaviour (unchanged from 1.4.0)
+
+- A smaller harvest never replaces a bigger good dump. (Switching to an own-only source
+  that holds fewer items than the previous dump keeps the old dump until a bigger one
+  exists.)
+- Login dump at 8s (retry at 45s), at most one per 10 minutes; `/dmdump` forces.
+- If no price table is visible, itemIDs are probed in timed batches through
+  Auctionator's API (only when Auctionator is installed); logging out mid-probe saves what
+  was found.
+- Closing the auction house re-dumps ~2s later (own 60s throttle, setting `autoDumpAH`);
+  a finished scan triggers a dump too.
+
+## Install
+
+Copy this folder to `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns\DecadesMarket`
+and `/reload`. The two account-wide variables are saved on `/reload` or logout.
+
+## Testing without the game
+
+`tools/addon_test/run.js` (500+ steps; `--only=<scenarios>` runs a subset) loads the toc files into a Lua VM (fengari) with a strict stub of
+the client API, a synthetic Auctionator, and a `C_AuctionHouse` replicate mock built from
+the shapes the in-game probe recorded (240,670 rows, a 28,393-event storm, rows with item
+data not loaded yet, bid-only rows). Scenarios cover scanning, failures, `/dm scantest`
+(answering and silent servers), the price sources, ladders, scripted sell-through, vendor
+and ledger records, and feed every dump through `tools/sv_parser.py` and
+`tools/ingest_wow.py`. Scenario `real_store` loads the owner's real saved store and Auctionator's real price table
+(`real_fixture.py`, read-only on the game folder; skipped when it is not there) under each price source;
+scenario `board` covers the bundled board absent / alone / older / newer than another addon's. See the header of `run.js`. It cannot show real rendering, real
+timing, or whether the real server answers. Posting (2.4.0) is tested against a mock of the post calls: the refusals, the guards, one call per click and the right call per item kind are proven; that the real client accepts the post is not. Cancelling (2.5.0) is tested the same way against a mock of `CancelAuction`: the refusals, the confirm step, one call per click and the row leaving the list are proven; that the real client accepts the cancel, and that the items come back by mail, is not. That gap is what let 2.5.0 ship a cancel that never worked: the mock handed over the owned list without being asked. In 2.5.1 the mock counts `QueryOwnedAuctions` and its owned rows carry the unit price the way the real client does, both taken from Auctionator's source and the owner's saved list; it is still a mock.

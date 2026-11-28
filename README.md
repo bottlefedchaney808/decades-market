@@ -1,5 +1,7 @@
 # Decades Market
 
+**Current tree: addon 2.13.0.** `addon/DecadesMarket/DecadesMarket.toc` and `addon/DecadesMarket/Core.lua` both say 2.13.0. This repository (`bottlefedchaney808/decades-market`) is that tree. Commits before the 2.13.0 publish were handoff markdown through 2.7.0. Addon snapshots are in `backups/game-*` (newest full copy before 2.13.0: `backups/game-20261127-2.12.4`). Not in git: SavedVariables (`backups/sv-*`, `dumps/`), `out/wow_market.db`, and `backups/DecadesMarket-53MB-overflow-20261124.lua`.
+
 The auction tools behind the Market page in Decades. Built to be part of that
 install, not a side project.
 
@@ -9,13 +11,11 @@ install, not a side project.
 `decades/MarketBoard.lua`. See `DECADES_HANDOFF.md` for mounting that page.
 
 The larger job — scanner, price store, pooled guild scans, desktop sync — is
-`HANDOFF_INTEGRATION.md` (revision 4, for addon 2.7.0). Start there. `addon/DecadesMarket/`
-2.7.0 is the reference; its section 0a says what is proven in the live client and what is
-not. Port its maths. Do not treat the Python mover
+`HANDOFF_INTEGRATION.md` (revision 4, written for addon 2.7.0; read its current-tree note first). The reference addon is `addon/DecadesMarket/` at 2.13.0. Its README covers 2.8.0 through 2.13.0. Section 0a of the integration handoff is only what was proven as of 2.7.0. Port the maths from the live folder. Do not treat the Python mover
 ranking as the spec.
 
-Every formula and threshold, for the addon and for the pipeline board (squeeze, breakout
-and drain included), is in `CALCULATIONS.md`.
+Formulas and thresholds through 2.7.0, for the addon and for the pipeline board (squeeze, breakout
+and drain included), are in `CALCULATIONS.md`. Later addon rules are in `addon/DecadesMarket/README.md`.
 
 ## What produces the numbers
 
@@ -44,7 +44,7 @@ Pipeline control stays on screen, disabled, and its tooltip says what produces o
 
 ## The other addon
 
-`addon/DecadesMarket/` (2.7.0) is the standalone addon: its own scanner, window (`/dm`),
+`addon/DecadesMarket/` (2.13.0 in this checkout) is the standalone addon: its own scanner, window (`/dm`),
 watchlist, tooltip trends, bag value, movers, and a momentum meter. 2.4.0 adds posting at a
 smart price, a weekday pattern and an in-game vendor-flip page. 2.5.0 adds cancel-and-repost
 from My auctions, a crafting-cost floor on the smart price, and 35 days of price history.
@@ -68,4 +68,4 @@ run_watcher.bat
 ```
 
 `out/wow_market.db` is a working database from a live realm so the tools run
-before the first scan. Raw character dumps are not in this archive.
+before the first scan. Raw character dumps from 2026-11-09 are in `dumps/`. Later SavedVariables snapshots, including the 53 MB file that failed to load on 2026-11-24, are in `backups/`.

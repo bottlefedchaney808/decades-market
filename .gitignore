@@ -1,0 +1,17 @@
+# Generated pipeline output and the live-realm database
+out/
+
+# SavedVariables and character dumps (account data, not source)
+dumps/
+backups/sv-*/
+backups/DecadesMarket-53MB-overflow-20261124.lua
+backups/DecadesMarket-small-after-failed-load-20261124.lua
+backups/BoardData-installed-20261111.lua
+
+# Rig output, including captured SavedVariables
+tools/addon_test/_out/
+**/__pycache__/
+*.pyc
+
+# Packaged zips and a third-party addon archive
+*.zip

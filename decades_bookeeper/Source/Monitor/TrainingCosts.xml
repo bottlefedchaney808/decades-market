@@ -1,0 +1,8 @@
+<Ui>
+  <Frame name="decades_bookeeperTrainingCostsMonitorTemplate" mixin="decades_bookeeperTrainingCostsMonitorMixin" virtual="true">
+    <Scripts>
+      <OnLoad method="OnLoad"/>
+      <OnEvent method="OnEvent"/>
+    </Scripts>
+  </Frame>
+</Ui>

@@ -1,0 +1,698 @@
+-- Tools.lua -- trading tools, core. Logic layer only: calculations, their saved state, slash
+-- commands. The window pages are built on top of ns.Tools by someone else.
+--
+-- Files (toc order, after Ledger.lua and before Watch.lua):
+--   Tools.lua         this file: thresholds, shared helpers, cache, saved state, help text, wiring
+--   ToolsBook.lua     sniper list, reset finder
+--   ToolsSell.lua     posting advisor, undercut check
+--   ToolsLists.lua    shopping lists
+--   Recipes.lua       GENERATED recipe table (tools/gen_recipes_lua.py)
+--   ToolsCraft.lua    recipe providers + craft profit
+--   ToolsSellers.lua  seller view (on demand, one search request)
+--   ToolsPortfolio.lua portfolio series + realised results
+--
+-- Conventions every public function follows:
+--   * returns ONE plain table. r.ok == false means "could not evaluate": r.reason is a sentence
+--     for the player and r.reasonKey one of ns.Tools.REASONS' keys. r.ok == true with an empty
+--     r.rows means "evaluated, nothing qualifies"; r.note then says why.
+--   * results are cached until PRICES_CHANGED / DUMP_DONE / LEDGER_CHANGED / SETTINGS_CHANGED /
+--     TOOLS_RESET (ns.Tools.Invalidate()). Calling twice returns the same table.
+--   * money is copper, prices are per unit, "net" means after the 5% auction-house cut.
+--   * nothing here sends a request to the server except Tools.SellersLookup (one explicit call).
+local ADDON, ns = ...
+
+local Tools = {}
+ns.Tools = Tools
+
+-- ---------------------------------------------------------------- thresholds
+-- Every number below is a first guess to be tuned once real players use it. The reason for
+-- each value is in the comment next to it.
+local K = {
+  AH_CUT = 0.95,               -- the auction house keeps 5% of a sale
+  DEPOSIT_DURATION = 2,        -- Enum duration index passed to the deposit calculation: 24h
+  DEPOSIT_FALLBACK_PCT = 0.30, -- if the client cannot compute a deposit: 30% of the vendor sell price for 24h (assumption, unverified)
+
+  -- sniper
+  SNIPE_MIN_ROI = 0.25,        -- buy only when resale net of the cut is >= 25% above cost (about 24% under market): a 5% cut, deposit and a few days of waiting eat the rest
+  SNIPE_MIN_PROFIT = 2000,     -- 20s total per row: below this the trip to the auction house is not worth it
+  SNIPE_MIN_UNIT_PROFIT = 20,  -- 20c per unit: rows of copper dust are noise
+  SNIPE_MIN_AUCTIONS = 5,      -- fewer listings than this and "market price" is one or two sellers' opinion (same idea as the 3-listing mover floor, stricter because money is spent)
+  SNIPE_MIN_UNITS = 10,        -- ... and fewer units than this is the mover floor too
+  SNIPE_MIN_DAYS = 3,          -- recorded scan-days needed before a price is trusted (same as the trend rule)
+  SNIPE_SPIKE_CAP = 1.5,       -- resale is never assumed above 1.5x the item's typical (median) day low: a spiking market price rarely holds
+  SNIPE_MAX_SCAN_AGE_H = 12,   -- the shortest auction lasts 12h: an older book is mostly different listings
+  SNIPE_SLOW_HOURS = 72,       -- flag resale estimates slower than 3 days
+  SNIPE_LIST_MAX = 100,
+
+  -- posting
+  UNDERCUT_PCT = 0.01,         -- undercut by 1% (at least 1c), the convention on this market
+  POST_MARKET_STEPS = { 1.10, 1.25 }, -- the patient options sit 10% and 25% above the market price
+  POST_BAIT_RATIO = 0.75,      -- a cheapest listing under 75% of the market price is treated as bait
+  POST_THIN_AUCTIONS = 5,      -- fewer listings: the market price is weak evidence
+  POST_HOURS_SCALE = 48,       -- recommendation score = net / (1 + hours / 48): capital tied up for two days costs half the gain
+  POST_UNKNOWN_HOURS = 168,    -- an option with no sell-time estimate is scored as a week
+  POST_LIST_MAX = 60,
+
+  -- undercut
+  UNDERCUT_MIN_PCT = 0,        -- any strictly cheaper listing by someone else counts; the window may filter
+  UNDERCUT_ALERT_MAX_AGE_H = 6,-- do not chat-alert from a scan older than this
+
+  -- reset finder (modes change the filter and the assumed re-list price, never what is computed)
+  RESET_MODES = {
+    conservative = { relistFactor = 0.90, histCap = 1.10, minDays = 4, minGrade = 2, maxUnits = 300, minRoi = 0.30,
+                     minExpected = 1, maxPoints = 3, noEvidenceSold = 0.25, needExpected = true },
+    standard     = { relistFactor = 0.97, histCap = 1.25, minDays = 3, minGrade = 1, maxUnits = 600, minRoi = 0.15,
+                     minExpected = 1, maxPoints = 5, noEvidenceSold = 0.50, needExpected = true },
+    aggressive   = { relistFactor = 1.00, histCap = nil,  minDays = 0, minGrade = 0, maxUnits = 1500, minRoi = 0.05,
+                     minExpected = nil, maxPoints = 99, noEvidenceSold = 0.70, needExpected = false },
+  },
+  RESET_SANITY_MIN_UNITS = 2,   -- clearing a single unit is not a reset
+  RESET_SANITY_MAX_MULT = 50,   -- a re-list price over 50x what you pay is an outlier listing (a 10,000g bait), not a market
+  RESET_SANITY_MIN_PROFIT = 500,-- full-success profit under 5s is not worth a thought
+  RESET_MAX_LEVELS = 8,         -- evaluate clearing up to the first 8 exact levels (the exact part of the ladder)
+  RESET_MARKET_FRACTION = 0.15, -- the re-list price is the market price (cheapest 15% of quantity) of what is left
+  RESET_UNDERCUT_SHARE = 0.10,  -- once new supply equal to 10% of the remaining book has appeared, assume someone undercuts the new floor
+  RESET_DEFAULT_SUPPLY_PER_DAY = 0.25, -- with no history of supply: assume a quarter of the remaining book arrives per day
+  RESET_FALLBACK_HOURS = 72,    -- beyond this a re-list is not a plan
+  RESET_LIST_MAX = 60,
+  RESET_RANK_MARKUP = 3,        -- ranking only: a re-list up to 3x the highest price you clear is ordinary; beyond that the row is ranked down in proportion
+  RESET_RANK_UNITS = 100,       -- ranking only: clearing more than 100 units is ranked down in proportion (a real thin book is bought out in tens)
+  RESET_RANK_WEIGHT = { good = 1.0, fair = 0.8, low = 0.4, none = 0.15 }, -- ranking only: how much of the expected profit counts, by sell-through grade
+
+  -- shopping lists
+  LIST_MAX_ITEMS = 60,
+
+  -- seller view
+  SELLER_KEEP = 40,             -- remembered item lookups per realm
+  SELLER_ROWS_KEEP = 60,
+  SELLER_MIN_GAP = 5,           -- seconds between two lookups, on top of the throttle check
+  SELLER_TIMEOUT = 20,          -- seconds to wait for the server's answer
+  SELLER_MAX_MORE = 2,          -- extra "more results" requests when the first answer is not complete
+  SELLER_CONCENTRATED = 0.50,   -- one seller holding half the book is "concentrated"
+  SELLER_CHEAP_FRACTION = 0.15, -- the cheap end is the cheapest 15% of units (the market price definition)
+  SELLER_FRESH_H = 24,
+
+  -- craft
+  CRAFT_MIN_PROFIT = 1000,      -- 10s per craft
+  CRAFT_MIN_ROI = 0.10,
+  CRAFT_MIN_AUCTIONS = 3,       -- sale book thinner than this is flagged and never "profitable now"
+  CRAFT_LIST_MAX = 100,
+  OBSERVED_RECIPES_MAX = 800,
+
+  -- portfolio
+  PORTFOLIO_GAP = 3600,         -- one point per hour at most, same cadence as the existing snapshots
+  PORTFOLIO_CAP = 200,
+  BAG_TTL = 30,                 -- seconds a bag read may be reused
+}
+Tools.K = K
+
+-- ---------------------------------------------------------------- reasons (data, shared with HELP)
+Tools.REASONS = {
+  noscan   = "Needs a scan: open the auction house and run /dm scan.",
+  nobook   = "No order book for this item. Its price comes from Auctionator or it was never scanned here; scan the auction house.",
+  stale    = "The last scan is too old to act on; scan again.",
+  history  = "Needs more scan-days of history for this item.",
+  twodays  = "Needs two scan-days.",
+  ahclosed = "The auction house must be open.",
+  scanning = "A scan is running; try again when it finishes.",
+  throttled= "The auction house is busy with another request; try again in a few seconds.",
+  noapi    = "This client does not offer the auction search calls this needs.",
+  noowned  = "Your auctions are not known yet. Open the auction house so they are read.",
+  nobags   = "Nothing in your bags has scanned prices.",
+  norecipes= "No recipe data is available (no recipe provider registered).",
+  nolist   = "No such list.",
+  noitem   = "Unknown item (use an item link or id).",
+  nodb     = "Saved variables are not ready yet.",
+  nowatch  = "The watchlist is not available.",
+  pending  = "A seller lookup is already waiting for the auction house.",
+  nodata   = "No remembered lookup for this item. Open the auction house and press the seller lookup button.",
+  bound    = "This item is soulbound: it cannot be posted on the auction house.",
+  nocandidate = "This item has no reset candidate in the current view.",
+}
+
+-- ---------------------------------------------------------------- help text for the window
+-- Short title, plain explanation (what it does, what it costs or risks) and the "unavailable"
+-- strings for the control's tooltip. Attach as given; do not reword. Keys of `unavailable`
+-- are Tools.REASONS keys.
+local R = Tools.REASONS
+local function Why(...)
+  local t = {}
+  for _, k in ipairs({ ... }) do t[k] = R[k] end
+  return t
+end
+Tools.HELP = {
+  sniper = {
+    title = "Sniper list",
+    text = "Lists auction-house listings priced well below the item's market price (the price covering the cheapest 15% of listed quantity, never the single cheapest listing). "
+      .. "Shows how many units are available under the threshold, what they cost, the expected resale after the 5% auction-house cut, and how fast the item has been selling. "
+      .. "It only reads your last scan and sends nothing to the server. Prices can have changed since the scan, and thin or short-history items are left out.",
+    unavailable = Why("noscan", "stale"),
+    actions = {
+      minroi = { title = "Minimum return", text = "Only listings whose resale (after the 5% cut) beats what you pay by at least this percentage are shown. Raising it shows fewer, safer deals; lowering it shows thinner margins that a small price move or a few days of waiting can erase." },
+      minprofit = { title = "Minimum profit", text = "Hides rows whose total profit (all units you would buy in that row) is below this amount. Small rows are rarely worth the trip to the auction house. Accepts amounts like 20s or 1g 50s." },
+      spend = { title = "Spend cap per item", text = "Limits what one row may cost: the list buys the cheapest units first and stops when the cap is reached. Leave empty for no cap. It does not limit the total of the whole list; the footer shows that total." },
+      defaults = { title = "Back to defaults", text = "Puts the minimum return, minimum profit and spend cap back to the addon's defaults (25%, 20s, no cap). Nothing is bought or sent." },
+    },
+    columns = {
+      units = { title = "Units", text = "How many units to buy from the scanned listings, cheapest first, up to the 'buy up to' price." },
+      maxbuy = { title = "Buy up to", text = "The highest unit price worth paying: above it the resale no longer leaves the minimum return. Do not pay more than this per unit." },
+      cost = { title = "Cost", text = "What the units cost at the scanned prices. Prices may have changed since the scan." },
+      profit = { title = "Profit", text = "Resale after the 5% auction-house cut, minus the cost, for all units in the row. Deposits for re-listing and time are not included." },
+      roi = { title = "Return", text = "Profit divided by cost. A 25% return means 25 copper gained per 100 copper spent, if the resale price holds." },
+      basis = { title = "Resale basis", text = "AH: resale is the market price on the auction house (never the single cheapest listing). VENDOR: a vendor pays more than the auction house would net, so sell it to a vendor." },
+      sells = { title = "Sell time", text = "How long the stock is expected to take to sell at the resale price, from how the order book changed between your scans. 'no data' means there is no sell-through evidence yet (it needs scans a few hours apart), so the profit is on paper only." },
+      flags = { title = "Flags", text = "CAPPED: the market price looks spiked, so resale is assumed no higher than 1.5 times the item's typical price. MORE: some units sit in a premium price bucket, so more may be available under your price than shown. SLOW: the sell estimate is longer than 3 days." },
+    },
+  },
+  post = {
+    title = "Posting advisor",
+    text = "For an item you hold, offers prices from quick (just under the cheapest listing) to patient (above the market price), with the units queued ahead of you, an estimated time to sell and how much to trust it, what you keep after the 5% cut and deposit, and what a vendor would pay instead. "
+      .. "The recommendation is a suggestion from your own scans; it posts nothing. The time estimate only exists once you have scanned a few hours apart.",
+    unavailable = Why("noscan", "nobook", "bound"),
+    actions = {
+      open = { title = "Open the posting advisor", text = "Opens the Bags page with this item selected, where the price options from quick to patient are listed. Nothing is posted." },
+    },
+  },
+  postlist = {
+    title = "Post these (bags)",
+    text = "Ranks everything in your bags by what posting it is likely to bring in after the cut, using each item's recommended price. Items where a vendor pays more are listed separately. "
+      .. "Reads your bags and your last scan only; nothing is sent to the server.",
+    unavailable = Why("noscan", "nobags"),
+    columns = {
+      qty = { title = "Quantity", text = "How many of the item you carry. Soulbound units are not counted for posting advice because they cannot be sold on the auction house." },
+      each = { title = "Each", text = "The current price of one unit from your scans (or Auctionator when you have not scanned the item)." },
+      total = { title = "Total", text = "Quantity times the price at the better outlet, auction house after the cut or vendor." },
+      post = { title = "Post at", text = "The recommended unit price for listing this stack, chosen from the options in the detail panel. It is a suggestion from your own scans; nothing is posted for you." },
+      how = { title = "Option", text = "Which option the recommendation is: QUICK (just under the cheapest listing), MARKET, PATIENT (+10%), PREMIUM (+25%), or VENDOR when a vendor pays more than the auction house would." },
+      best = { title = "Best outlet", text = "AH: the auction house pays more after its 5% cut. VENDOR: a vendor pays more. AH ? means the vendor price is not known yet. BOUND: soulbound, vendor only." },
+      chg = { title = "Change", text = "How much the price moved against its earlier days." },
+      range = { title = "Range", text = "Where today's price sits between its 14-day low and high; the white tick is the average." },
+      spark = { title = "Last 7 days", text = "The price over the last 7 recorded days, newest bar in gold." },
+    },
+  },
+  undercut = {
+    title = "Undercut check",
+    text = "Shows which of your active auctions are no longer the cheapest, by how much, and how many units sit below them. It is checked after every scan, and chat tells you once per newly undercut auction. "
+      .. "It needs your auctions to have been read at least once (open the auction house) and a scan newer than your last post.",
+    unavailable = Why("noscan", "noowned"),
+    columns = {
+      qty = { title = "Quantity", text = "Units in the auction." },
+      yours = { title = "Your price", text = "Your unit buyout price." },
+      cheapest = { title = "Cheapest other", text = "The lowest unit price of anyone else's listing in your last scan." },
+      by = { title = "Undercut by", text = "How much cheaper the cheapest other listing is than yours, in money and as a percentage of your price." },
+      below = { title = "Units below", text = "How many units other sellers list below your price. A + means some sit in a premium price bucket that could not be counted exactly." },
+      suggest = { title = "Suggested price", text = "One percent (at least 1 copper) under the cheapest other listing. Cancelling and re-posting costs a new deposit and restarts the auction time; the addon cancels nothing." },
+      left = { title = "Time left", text = "How long the auction has left, if the game reported it." },
+      state = { title = "State", text = "UNDERCUT: someone lists cheaper. OK: yours is the cheapest. NO BOOK: the item was not in your last scan, so it cannot be compared. SOLD: sold, waiting to be collected." },
+      posted = { title = "Posted", text = "The unit price you posted, from the ledger." },
+      now = { title = "Now", text = "The item's current price from your scans." },
+      vs = { title = "Versus now", text = "How far the current price is from the price you posted: negative means the market now sits below your price." },
+      when = { title = "When", text = "How long ago the ledger saw the post." },
+      result = { title = "Result", text = "SOLD: the auction sold. ACTIVE: still listed. GONE: it expired or was cancelled (the ledger cannot tell which)." },
+    },
+  },
+  craft = {
+    title = "Craft profit",
+    text = "Compares the cost of a recipe's materials (the cheapest way to buy them: auction house or vendor) with what the product sells for after the 5% cut, from your latest scan. "
+      .. "'Profitable now' also needs a sale book with enough listings. Recipes come from a recipe provider; items without a price are skipped and counted. "
+      .. "Prices move; check the auction house before buying materials.",
+    unavailable = Why("noscan", "norecipes"),
+    actions = {
+      profession = { title = "Profession filter", text = "Cycles through the professions that have recipes with prices: All, then one at a time. Only recipes of the shown profession are listed." },
+      known = { title = "Known recipes only", text = "Shows only recipes this character has learned. Where the recipe source cannot say what you know, those recipes are hidden while this is on." },
+      profitable = { title = "Profitable now", text = "Shows only recipes that pay at least 10s per craft and 10% on cost, with a sale book of 3 or more listings, no approximated prices and a scan under a day old. It is a snapshot; prices move." },
+      open = { title = "Open the craft page", text = "Opens the Craft profit page, with the profession filter, the known-only and profitable-now switches, and the material costs of the selected recipe." },
+    },
+    columns = {
+      cost = { title = "Cost", text = "The cheapest way to buy all materials once: from the scanned auction book (cheapest listings first) or from a vendor, whichever is cheaper per material." },
+      sale = { title = "Sells for", text = "The product's market price from your scan (the price covering the cheapest 15% of listed quantity), or the plain price when there is no scanned book." },
+      profit = { title = "Profit", text = "Sale value after the 5% auction-house cut, minus the materials cost. Deposits and the time to sell are not included." },
+      roi = { title = "Return", text = "Profit divided by the materials cost." },
+      flags = { title = "Flags", text = "NOW: profitable now. THIN: fewer than 3 listings, so the sale price is weak evidence. NO BOOK: the product was not in your scan. APPROX: a material needed more units than the scan lists, so part of its cost is estimated. VENDOR: a vendor pays more than the auction house nets." },
+      known = { title = "Known", text = "KNOWN: this character has learned the recipe. A dash means the recipe source cannot tell." },
+    },
+  },
+  sellers = {
+    title = "Seller view",
+    text = "Shows who is selling an item, how much each seller holds and whether one seller owns the cheap end of the book. "
+      .. "Full scans carry no seller names, so this sends ONE search request for this item to the auction house, only when you press it, and needs the auction house open. The answer is remembered with a time. "
+      .. "The game lists only a few names per price row, so shares can be given as a range.",
+    unavailable = Why("ahclosed", "scanning", "throttled", "noapi", "pending"),
+    columns = {
+      share = { title = "Seller shares", text = "Each bar is the share of the listed units held by one seller. The solid part is units in rows only that seller owns; the lighter part is the most they could hold in rows shared with others (the game names only a few sellers per row)." },
+    },
+    actions = {
+      lookup = {
+        title = "Look up sellers",
+        text = "Sends one search request for this item to the auction house (it may follow with up to two requests for more results if the first answer is incomplete). The auction house must be open and not busy; nothing is bought or posted. The result is saved with its time.",
+        unavailable = Why("ahclosed", "scanning", "throttled", "noapi", "pending"),
+      },
+    },
+  },
+  reset = {
+    title = "Reset finder",
+    text = "Finds items with a thin book where buying everything below some price level and re-listing higher could pay. Every candidate shows its cost, the units bought, the re-list price the remaining book supports, the profit after the cut and deposit, "
+      .. "what happens if only part of the stock sells before someone undercuts the new floor, and a risk grade with its reasons. This is the tool most able to lose money: the re-list only works if buyers pay the higher price and nobody lists cheaper. "
+      .. "The view setting (conservative, standard, aggressive) changes which candidates are shown and the assumed re-list price, not the maths.",
+    unavailable = Why("noscan", "stale"),
+    actions = {
+      conservative = { title = "Conservative view", text = "Shows only candidates with at least 4 scan-days of history, good sell-through evidence and low risk, and assumes you re-list 10% below the supported price. Few rows; the safest. It changes which candidates are shown and the assumed re-list price, not the maths." },
+      standard = { title = "Standard view", text = "Needs 3 scan-days of history and some sell-through evidence, and assumes you re-list 3% below the supported price (capped at 1.25 times the item's recent price). The default. It changes which candidates are shown and the assumed re-list price, not the maths." },
+      aggressive = { title = "Aggressive view", text = "Shows every candidate the sanity checks allow, including ones with no history and no sell-through evidence, and assumes you re-list at the full supported price. Many rows, many of them stale or junk listings: the table is ranked so rows backed by evidence come first. The view most able to lose money." },
+      budget = { title = "Budget", text = "The most gold you are willing to spend clearing one item, like 500g. Depths that cost more are marked over budget and never suggested. Empty means all the gold you carry." },
+      sort_evidence = { title = "Sort: evidence first", text = "The default. Rows backed by sell-through evidence come before partly backed and unproven ones; inside each group the order is expected profit weighted by how much evidence there is and by how plausible the re-list price is. Nothing is hidden." },
+      sort_expected = { title = "Sort: expected profit", text = "Raw expected profit under the partial-success model, biggest first, with no weighting for evidence. A stale junk listing far above the real price can top this list." },
+      sort_full = { title = "Sort: profit if all sells", text = "The profit if every unit sells at the re-list price, biggest first. This is the most optimistic number and ignores whether anyone will buy at that price." },
+      sort_roi = { title = "Sort: return on gold", text = "Expected profit divided by gold spent, highest first. Favours small cheap clears." },
+      sort_risk = { title = "Sort: lowest risk", text = "Lowest risk points first, then expected profit. Risk counts weak evidence, slow selling, queues, fast new supply and large re-list multiples." },
+      back = { title = "Back to the list", text = "Returns to the list of reset candidates. Nothing is bought or changed." },
+      open = { title = "Open the reset finder", text = "Opens the Resets page on this item so you can see every clear-to depth." },
+      depth = { title = "Choose this depth", text = "Uses this clear-to level instead of the suggested one, for the row in the list and for the watch alert. The numbers are the same maths for every depth." },
+      item = { title = "Item card", text = "Opens the item's card with its price history, order book and sell-time estimate." },
+      watch = {
+        title = "Watch this reset",
+        text = "Adds the item to your watchlist with an alert just under the planned re-list price, so you hear when someone undercuts the new floor. It replaces an existing 'below' alert on that item.",
+        unavailable = Why("nowatch"),
+      },
+    },
+    columns = {
+      plan = { title = "The plan", text = "How many units to buy out (every listing up to the clear-to price), what that costs in total, and the price to re-list the stock at. The re-list price is what the remaining book supports, adjusted by the view." },
+      full = { title = "Profit if all sells", text = "Profit after the 5% cut if every unit sells at the re-list price. Optimistic: it assumes nobody undercuts you and buyers pay the new price." },
+      expected = { title = "Expected profit", text = "Profit under the partial-success model: only the share that sells before someone undercuts the new floor sells at the re-list price, the rest sells at the old floor, and the deposit on the unsold part is lost. Can be negative." },
+      roi = { title = "Return on gold", text = "Expected profit divided by the gold spent clearing." },
+      risk = { title = "Risk", text = "LOW, MEDIUM, HIGH or EXTREME from points for weak evidence, slow selling, queues ahead, fast new supply, large re-list multiples and short history. The reasons are in the detail." },
+      evidence = { title = "Evidence", text = "BACKED: fair or good sell-through evidence and at least 3 recorded days. PARTIAL: some evidence. UNPROVEN: no measured sales, so the share that sells is an assumption of the view; treat the profit as unverified." },
+    },
+  },
+  portfolio = {
+    title = "Portfolio",
+    text = "Tracks the value of your bags and active auctions over time and your realised results from the ledger (posted versus sold). One point is saved per hour at most when the addon refreshes its data. Values use your scanned prices after the 5% cut; they are estimates, not what you will receive.",
+    unavailable = Why("noscan", "twodays"),
+    actions = {
+      record = { title = "Save a point now", text = "Stores the current total as a point on the chart. The addon saves at most one point per hour by itself; this adds one immediately. It sends nothing to the server." },
+    },
+  },
+  lists = {
+    title = "Shopping lists",
+    text = "Named lists of items with the quantity you want and the highest unit price you will pay. After every scan each list shows what you can buy now at or under your caps, what it costs, and a total. Nothing is bought for you.",
+    unavailable = Why("noscan", "nolist"),
+    actions = {
+      add = { title = "Add to list", text = "Adds an item with a wanted quantity and a maximum unit price to the list, or updates it if it is already there.", unavailable = Why("nodb", "noitem") },
+      remove = { title = "Remove from list", text = "Removes the item from the list. The list itself is kept.", unavailable = Why("nolist") },
+      create = { title = "Create list", text = "Makes a new empty list with the name you typed. A name can be up to 40 characters; an existing name is kept as it is." },
+      rename = { title = "Rename list", text = "Gives the selected list the name you typed. Its items stay. If another list already has that name, nothing changes.", unavailable = Why("nolist") },
+      delete = { title = "Delete list", text = "Deletes the selected list and all its items. Click twice: the first click asks for confirmation. This cannot be undone.", unavailable = Why("nolist") },
+      select = { title = "Choose a list", text = "Shows this list's items. The number on the right is how many of its lines can be bought now at or under your caps." },
+      item = { title = "Item to add", text = "Paste an item link or type an item ID. The list stores that item with the quantity and the maximum price beside it." },
+      qty = { title = "Quantity", text = "How many units you want in total. The list counts a line as buyable only up to this quantity, at or under your maximum price." },
+      max = { title = "Maximum unit price", text = "The most you will pay per unit, like 12g 50s. The list only counts listings at or under it." },
+      open = { title = "Open the item card", text = "Opens this item's card with its price history and order book." },
+      choose = { title = "Choose the list", text = "Cycles through your lists to pick which one the item is added to." },
+    },
+    columns = {
+      want = { title = "Buy / want", text = "Units you can buy now under your cap, out of the quantity you want." },
+      max = { title = "Your cap", text = "The highest unit price you will pay for this item." },
+      avail = { title = "Under cap", text = "Units listed at or under your cap in your last scan (exact price levels only)." },
+      cost = { title = "Cost", text = "What the units to buy cost, cheapest listings first." },
+      short = { title = "Short", text = "Units you want that are not available under your cap right now." },
+      state = { title = "State", text = "BUY: buyable now. NONE UNDER CAP: listed, but only above your cap. NO DATA: the item has no scanned book." },
+    },
+  },
+}
+
+-- ---------------------------------------------------------------- saved state
+local DEFAULTS = {
+  version = 1,
+  settings = { resetMode = "standard", undercutAlerts = true, listAlerts = true },
+  lists = {},          -- [name] = { created =, items = { { id =, qty =, max = } } }
+  sellers = {},        -- [realm][idString] = remembered seller lookup (ToolsSellers.lua)
+  owned = { t = 0, list = {} }, -- last trusted read of the player's auctions: { a=auctionID, i=itemID, q=qty, u=unit, s=sold, tl=seconds }
+  portfolio = {},      -- [realm] = array of points (ToolsPortfolio.lua)
+  recipes = {},        -- recipes observed through the trade-skill window (ToolsCraft.lua)
+  undercutSeen = {},   -- [realm][auctionID] = cheapest other price we already told the player about
+  listSeen = {},       -- [realm][listName] = signature of the last announced "buy now" state
+  resetWatch = {},     -- [itemID] = { price =, t = }
+}
+
+local function MergeDefaults(dst, src)
+  for k, v in pairs(src) do
+    if dst[k] == nil then
+      if type(v) == "table" then dst[k] = {}; MergeDefaults(dst[k], v) else dst[k] = v end
+    elseif type(v) == "table" and type(dst[k]) == "table" then
+      MergeDefaults(dst[k], v)
+    end
+  end
+end
+
+local initedFor
+local function State()
+  local db = ns.db
+  if type(db) ~= "table" then return nil end
+  if type(db.tools) ~= "table" then db.tools = {} end
+  if initedFor ~= db then
+    MergeDefaults(db.tools, DEFAULTS)
+    initedFor = db
+  end
+  return db.tools
+end
+
+local function Realm() return ns.Util.RealmKey() end
+
+local function Sub(tbl, key)
+  local t = tbl[key]
+  if type(t) ~= "table" then t = {}; tbl[key] = t end
+  return t
+end
+
+-- ---------------------------------------------------------------- the internals table
+local I = {}
+Tools.I = I   -- shared with the sibling files; not part of the documented API
+I.State, I.Realm, I.Sub = State, Realm, Sub
+
+function I.Fail(key, extra)
+  local text = R[key] or tostring(key)
+  if extra then text = text .. " " .. extra end
+  return { ok = false, reasonKey = key, reason = text, rows = {} }
+end
+
+function I.Cut(price) return math.floor((tonumber(price) or 0) * K.AH_CUT) end
+function I.Money(c) return ns.Util.FormatMoney(c) end
+function I.Name(id) return ns.Util.ItemLabel(id) end
+function I.Eta(h) return h and ns.Data.EtaText(h) or nil end
+
+function I.Pct(x)
+  if x == nil then return "?" end
+  return string.format("%+.0f%%", x * 100)
+end
+
+function I.Median(list)
+  local n = #list
+  if n == 0 then return nil end
+  local c = {}
+  for i = 1, n do c[i] = list[i] end
+  table.sort(c)
+  if n % 2 == 1 then return c[(n + 1) / 2] end
+  return (c[n / 2] + c[n / 2 + 1]) / 2
+end
+
+-- nearest-rank percentile, p in 0..1
+function I.Percentile(list, p)
+  local n = #list
+  if n == 0 then return nil end
+  local c = {}
+  for i = 1, n do c[i] = list[i] end
+  table.sort(c)
+  local idx = math.max(1, math.min(n, math.ceil(p * n)))
+  return c[idx]
+end
+
+-- Parse "<link|id>" from a slash argument -> id, rest
+function I.ParseItem(text)
+  text = text or ""
+  text = text:gsub("|c%x%x%x%x%x%x%x%x|H(item:%d+)[^|]*|h.-|h|r", " %1 ")
+  text = text:gsub("|H(item:%d+)[^|]*|h.-|h", " %1 ")
+  local first, rest = text:match("^%s*(%S+)%s*(.-)%s*$")
+  if not first then return nil, "" end
+  return ns.Util.ItemID(first), rest or ""
+end
+
+-- ---------------------------------------------------------------- cache
+local epoch = 0
+local cache = {}
+local bookCache = {}
+I.hooks = {}   -- run after every data change: fn(fresh) where fresh == true for a new scan
+
+function Tools.Invalidate()
+  epoch = epoch + 1
+  cache = {}
+  bookCache = {}
+end
+
+-- I.Cached(key, fn, ...) -> fn's result, kept until the next invalidation. `key` includes options.
+function I.Cached(key, fn, ...)
+  local hit = cache[key]
+  if hit ~= nil then return hit end
+  local v = fn(...)
+  cache[key] = v
+  return v
+end
+
+function I.Epoch() return epoch end
+
+-- ---------------------------------------------------------------- the order book of one item
+-- I.Book(id) -> book | nil, reasonKey.
+--   book = { id, entry, levels = { {price, qty, cum, bucket, band} }, exact = n exact levels,
+--            cheapest, market, units (listed), auctions, scanned (epoch), ageH, hist }
+function I.Book(id)
+  id = ns.Util.ItemID(id)
+  if not id then return nil, "noitem" end
+  local hit = bookCache[id]
+  if hit ~= nil then
+    if hit == false then return nil, "nobook" end
+    return hit
+  end
+  local tbl = ns.Data and ns.Data.PriceTable and ns.Data.PriceTable()
+  if not tbl then return nil, "noscan" end
+  local e = tbl[tostring(id)]
+  if e == nil then e = tbl[id] end
+  if type(e) ~= "table" or type(e.ld) ~= "table" or not ns.Store then
+    bookCache[id] = false
+    return nil, "nobook"
+  end
+  local levels, lx = ns.Store.Levels(e)
+  if not levels or #levels == 0 then bookCache[id] = false; return nil, "nobook" end
+  local b = { id = id, entry = e, levels = levels, exact = lx, cheapest = levels[1].price,
+              market = tonumber(e.mk), units = levels[#levels].cum, auctions = tonumber(e.n) or 0,
+              scanned = tonumber(e.lt) or 0 }
+  b.ageH = (b.scanned > 0) and math.max(0, (time() - b.scanned) / 3600) or nil
+  bookCache[id] = b
+  return b
+end
+
+-- Units listed at or below `price` using exact levels only (safe for buying decisions) and the
+-- cost of the cheapest `want` of them (want nil = all). Returns units, cost, moreMaybe where
+-- moreMaybe means a premium bucket starts at or below the price (units exist we cannot price).
+function I.Buyable(book, price, want)
+  local units, cost, more = 0, 0, false
+  for i = 1, #book.levels do
+    local lv = book.levels[i]
+    if lv.price > price then break end
+    if lv.bucket then more = true; break end
+    local take = lv.qty
+    if want and units + take > want then take = want - units end
+    if take > 0 then units = units + take; cost = cost + take * lv.price end
+    if want and units >= want then break end
+  end
+  return units, cost, more
+end
+
+-- Upper bound of units at or below price (buckets count whole), plus whether it is exact.
+function I.UnitsAtOrBelow(book, price)
+  local n, exact = 0, true
+  for i = 1, #book.levels do
+    local lv = book.levels[i]
+    if lv.price <= price then
+      n = n + lv.qty
+      if lv.bucket then exact = false end
+    end
+  end
+  return n, exact
+end
+
+-- ---------------------------------------------------------------- history
+-- I.Hist(id) -> { n = recorded days (window), lows = {…}, medianLow, p75Low, lastQty, prevQty,
+--                 supplyPerDay (units/day growth between the last two recorded days, or nil), gapDays }
+function I.Hist(id)
+  local days = ns.Data.History(id, 14)
+  local h = { n = #days, lows = {}, days = days }
+  for i = 1, #days do h.lows[#h.lows + 1] = days[i].low end
+  h.medianLow = I.Median(h.lows)
+  h.p75Low = I.Percentile(h.lows, 0.75)
+  if #days >= 2 then
+    local a, b = days[#days - 1], days[#days]
+    h.gapDays = math.max(1, b.day - a.day)
+    -- imported (Auctionator) days measure quantity differently: never compare them with our own
+    if a.qty and b.qty and a.qty > 0 and b.day - a.day <= 4 and not a.imported and not b.imported then
+      h.prevQty, h.lastQty = a.qty, b.qty
+      h.supplyPerDay = math.max(0, (b.qty - a.qty) / h.gapDays)
+    end
+  end
+  return h
+end
+
+-- ---------------------------------------------------------------- sell-time estimate
+-- I.SellHours(id, price, queueAfter, extra) -> hours|nil, grade, info.
+-- Same evidence as Data.TimeToSell, but the queue ahead and the units we add are ours to set:
+-- hours = (max(1, queue ahead) + extra - 1) / rate. nil without sell-through evidence.
+function I.SellHours(id, price, queueAhead, extra)
+  local hours, grade, info = ns.Data.TimeToSell(id, price)
+  info = info or {}
+  if info.rate and info.rate > 0 and grade ~= "none" then
+    local q = queueAhead
+    if q == nil then q = info.queue or 0 end
+    hours = (math.max(1, q) + math.max(0, (extra or 1) - 1)) / info.rate
+    return hours, grade, info
+  end
+  return nil, grade or "none", info
+end
+
+local GRADE_RANK = { none = 0, low = 1, fair = 2, good = 3 }
+I.GradeRank = GRADE_RANK
+
+-- ---------------------------------------------------------------- deposit
+local depositCache = {}
+-- Deposit the auction house asks for `qty` units of item `id` (copper, total), or nil + false when
+-- only an estimate exists. Positive deposits come back when the auction sells.
+function I.Deposit(id, qty)
+  qty = math.max(1, math.floor(tonumber(qty) or 1))
+  local key = id * 100000 + math.min(qty, 99999)
+  local c = depositCache[key]
+  if c then return c[1], c[2] end
+  local value, exactDep
+  pcall(function()
+    local AH = rawget(_G, "C_AuctionHouse")
+    if type(AH) == "table" and type(AH.CalculateCommodityDeposit) == "function" then
+      local v = AH.CalculateCommodityDeposit(id, K.DEPOSIT_DURATION, qty)
+      if type(v) == "number" and v >= 0 then value, exactDep = v, true end
+    end
+  end)
+  if value == nil then
+    local vs = ns.Data.VendorSell(id)
+    if vs then value, exactDep = math.floor(vs * qty * K.DEPOSIT_FALLBACK_PCT), false
+    else value, exactDep = 0, false end
+  end
+  depositCache[key] = { value, exactDep }
+  return value, exactDep
+end
+
+-- ---------------------------------------------------------------- bags
+-- Bags the player can POST: the stack counts minus soulbound units (bound items cannot be auctioned).
+-- I.BagsBound(id) -> units of the item that are soulbound; I.BoundOnly(id) -> true when the player holds the item
+-- and every unit of it is soulbound.
+local bagCache = { t = 0 }
+local function ReadBags()
+  if bagCache.qty and time() - bagCache.t <= K.BAG_TTL then return bagCache end
+  local ok, _, qty, _, bound = pcall(ns.Data.ScanBags)
+  local post, all, bd = {}, ok and qty or {}, ok and bound or {}
+  for id, n in pairs(all) do
+    local free = n - (bd[id] or 0)
+    if free > 0 then post[id] = free end
+  end
+  bagCache = { t = time(), qty = post, all = all, bound = bd }
+  return bagCache
+end
+function I.Bags() return ReadBags().qty end
+function I.BagsBound(id) return ReadBags().bound[id] or 0 end
+function I.BoundOnly(id)
+  local c = ReadBags()
+  return (c.all[id] or 0) > 0 and (c.bound[id] or 0) >= (c.all[id] or 0)
+end
+-- number of different items in the bags that are soulbound in every unit
+function I.BoundOnlyCount()
+  local c, n = ReadBags(), 0
+  for id, total in pairs(c.all) do if (c.bound[id] or 0) >= total then n = n + 1 end end
+  return n
+end
+ns.RegisterEvent("BAG_UPDATE_DELAYED", function() bagCache = { t = 0 } end)
+
+-- ---------------------------------------------------------------- scan facts
+function I.ScanInfo()
+  local rec = ns.Store and ns.Store.Realm(false)
+  local scanned = rec and tonumber(rec.scanned) or 0
+  return { scanned = scanned, ageH = (scanned > 0) and math.max(0, (time() - scanned) / 3600) or nil,
+           items = rec and next(rec.items) ~= nil }
+end
+
+function I.Money_Available()
+  local m
+  pcall(function() if type(GetMoney) == "function" then m = GetMoney() end end)
+  if type(m) ~= "number" then
+    local d = rawget(_G, "DecadesMarketDump")
+    m = type(d) == "table" and type(d.meta) == "table" and tonumber(d.meta.money) or nil
+  end
+  return m
+end
+
+-- ---------------------------------------------------------------- messages and hooks
+function I.Changed(tool) ns.Fire("TOOLS_CHANGED", tool) end
+
+local function OnData(fresh)
+  return function()
+    Tools.Invalidate()
+    for _, fn in ipairs(I.hooks) do
+      local ok, err = pcall(fn, fresh)
+      if not ok then ns.Fail("tools hook", err) end
+    end
+  end
+end
+ns.On("PRICES_CHANGED", OnData(true))
+ns.On("DUMP_DONE", OnData(false))
+ns.On("LEDGER_CHANGED", function() Tools.Invalidate() end)
+ns.On("SETTINGS_CHANGED", function() Tools.Invalidate() end)
+ns.On("TOOLS_RESET", function() Tools.Invalidate() end)
+ns.On("DB_READY", function() State() end)
+
+-- ---------------------------------------------------------------- public: settings
+function Tools.Setting(key, value)
+  local st = State()
+  if not st then return nil end
+  if value ~= nil then
+    st.settings[key] = value
+    Tools.Invalidate()
+    I.Changed("settings")
+  end
+  return st.settings[key]
+end
+
+-- Tools.Status() -> what the tools currently rest on (for a footer line in the window)
+function Tools.Status()
+  local si = I.ScanInfo()
+  local rp = Tools.RecipeSources and Tools.RecipeSources() or {}
+  return { scanned = si.scanned, ageH = si.ageH, hasStore = si.items and true or false,
+           resetMode = Tools.Setting("resetMode"), recipeProviders = rp,
+           errors = #ns.errors }
+end
+
+-- ---------------------------------------------------------------- printing for the slash commands
+function I.Say(lines)
+  for _, l in ipairs(lines) do ns.Print(l) end
+end
+
+function I.NotOk(r)
+  return "|cffff9060" .. tostring(r.reason) .. "|r"
+end
+
+-- sub-commands register themselves with I.Slash so help stays in one table
+-- Every tool command also opens its window page: a trailing word "window" (alone, or after the usual
+-- arguments) shows the page in the window. WINDOW_PAGE maps a command to the page it opens; /dm sellers
+-- opens the item card of the item it is given.
+local WINDOW_PAGE = { snipe = "sniper", reset = "reset", list = "lists", post = "bags", undercut = "auctions",
+                      craft = "craft", portfolio = "portfolio", sellers = "card" }
+function I.Slash(sub, fn, help)
+  local page = WINDOW_PAGE[sub]
+  if page then help = (help or sub) .. "  [add 'window' to open its page]" end
+  ns.RegisterSlash(sub, function(rest)
+    rest = rest or ""
+    local base, flag = rest:match("^(.-)%s*(%a*)$")
+    if page and string.lower(flag or "") == "window" and (base == "" or base:match("%s$") == nil) then
+      local arg = base or ""
+      if arg ~= "" and page ~= "card" then
+        local ok, err = pcall(fn, arg)
+        if not ok then ns.Fail("/dm " .. sub, err) end
+      end
+      if ns.UI then
+        if page == "card" then
+          local id = I.ParseItem(arg)
+          if id and ns.UI.ShowItem then ns.UI.ShowItem(id) else ns.Print("usage: /dm sellers <item> window") end
+        elseif ns.UI.Show then
+          ns.UI.Show(page)
+        end
+      end
+      return
+    end
+    local ok, err = pcall(fn, rest)
+    if not ok then ns.Fail("/dm " .. sub, err) end
+  end, help)
+end
+
+if ns.db then State() end

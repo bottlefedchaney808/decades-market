@@ -1,5 +1,8 @@
 # Decades Market — implementation handoff (revision 4, addon 2.7.0)
 
+**Current tree: addon 2.13.0.** `addon/DecadesMarket/DecadesMarket.toc` and `addon/DecadesMarket/Core.lua` both say 2.13.0. This repository is that tree. Commits before the 2.13.0 publish were handoff markdown through 2.7.0. Addon snapshots are in `backups/game-*` (newest full copy before 2.13.0: `backups/game-20261127-2.12.4`). SavedVariables, `dumps/`, `out/wow_market.db`, and the 53 MB overflow file are local-only and are not in git. The rest of this file is revision 4 as written for 2.7.0. Where it disagrees with `addon/DecadesMarket/`, the code wins. Behavior after 2.7.0 is in that folder's README (2.8.0 through 2.13.0).
+
+
 For whoever implements this inside Decades: the `DecadesGuildOps` addon, the desktop app
 and the cloud server. Written to be read cold. We cannot see the Decades source, so
 everything here is stated from our side of the boundary. Where a decision is yours it is
@@ -95,8 +98,7 @@ fix is in section 4 under Posting, and in `ToolsPost.lua`. In short:
    (`itemfloor`), and a watchdog says plainly when the house has stopped answering
    (section 4).
 
-**Rig.** 847 steps, 0 fail, 0 skipped, run on 2026-11-17 against exactly the files in this archive (806 at
-2.5.1).
+**Rig.** On 2026-11-17 this revision claimed 847 steps, 0 fail, 0 skipped, against exactly the files then in the archive (806 at 2.5.1). That figure is not a result for the 2.13.0 tree, and it already disagrees with section 10: `real_store` and `tools_real` skip unless the author's saved variables are on the machine, so the run was never 0 skipped from the archive alone. The runner's default fixture is `dumps/Zinko-Morelaid-20261109-195648.lua`. That file is a character dump, so it is gitignored. It was also missing from the old 2.7.0 handoff zip. Do not treat 847/0/0 as the acceptance bar. Re-run `node tools/addon_test/run.js` here and use the count you get. Zero failures is the bar.
 
 **Live status, as of 2026-11-17.** Proven in the author's client: scanning, the window,
 posting commodities, and **buying commodities** (2.6.0, seen in the trace 2026-11-14).
@@ -217,9 +219,10 @@ Conventions every tool follows (stated at the top of `Tools.lua`):
   owned-auction update.
 - `Tools.HELP[tool]` holds a title, an explanation, and text for each unavailable state
   and each action. The window shows these on mouseover. Reuse them verbatim.
-- Each tool has a `/dm` subcommand and a `Tools.XxxLines(result)` text form. New since
-  2.3.0: `/dm smart`, `/dm flips`, `/dm craftflip`, `/dm season`; since 2.5.1:
-  `/dm buy`, `/dm unstick`, `/dm posttrace`. Every item argument also takes part of a name.
+- Each tool has a `/dm` subcommand and a `Tools.XxxLines(result)` text form. New in
+  2.3.0: `/dm smart`, `/dm flips`, `/dm craftflip`, `/dm season`. `/dm buy` arrived in
+  2.6.0 (`ToolsBuy.lua`, first in `backups/game-20261114-2.6.0`). `/dm unstick` and
+  `/dm posttrace` arrived in 2.7.0. Every item argument also takes part of a name.
 
 **Item versions (2.7.0).** One itemID can be several items for sale: "Cruelian Ring of the
 Boar" and "... of the Hawk" share an ID and not a price. On this client the "of the X"
@@ -645,9 +648,7 @@ file-replacement step owns.
   (`npm install fengari luaparse` outside the archive). A Lua VM with strict widget mocks
   and an auction-house mock built from a real capture. About three minutes.
   `--only=<scenarios>` runs a subset.
-- Expected on this archive: **847 pass, 0 fail, 0 skipped** (with the author's saved variables present). `real_store` and `tools_real` use the
-  author's saved variables, which are not in the archive, so on your machine they skip and
-  the pass count is lower. Zero failures is the bar.
+- The 2026-11-17 note said **847 pass, 0 fail, 0 skipped** with the author's saved variables present. That is not a measurement of this 2.13.0 checkout. `real_store` and `tools_real` use saved variables. Those snapshots and `dumps/` are gitignored local files, not part of this repository. If those scenarios skip, the pass count is lower. Zero failures is the bar. Re-run and record the count.
 - What it covers: the scanner (event storm, incomplete rows, bid-only rows, auction house
   closing mid-scan, cooldown, scantest); ladders and market price against independent
   computation; sell-through over scripted scans; trend, timeframes and momentum over
@@ -661,7 +662,7 @@ file-replacement step owns.
   call per click, the row leaving and returning); owned auctions with a mock that counts
   `QueryOwnedAuctions` and returns unit prices the way the client does; partly sold
   auctions; vendor flips and crafting flips against scripted books.
-- New since 2.5.1: a strict mock of the buy calls (a quote must exist before Confirm, no
+- Added after the 2.5.1 handoff (buying is 2.6.0; the item floor, unstick, posttrace, versions and the logout-only dump are 2.7.0): a strict mock of the buy calls (a quote must exist before Confirm, no
   second purchase while one is held, every request sent while one is held is counted);
   baskets from every page, packs, caps and bags; the multisell, the stalled post, Release
   and the stuck-house watchdog; the 1s item floor; version keys from real links, version

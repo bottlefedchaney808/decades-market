@@ -1,0 +1,27 @@
+## Interface: 120105, 16001, 50504, 38000, 20505, 11509
+## Title: Decades Bookkeeper
+## Notes: Records your gold in and out (auction sales, purchases, posts, expiries, vendors, repairs, mail, trades). Shown on the Books page of Decades Market (/dm books). Based on Journalator by plusmouse (MIT, see LICENSE).
+## Version: 172-dm1
+## Category: Economy
+## Author: DecadesGM
+## OptionalDeps: DecadesMarket
+## X-Credits: Journalator by plusmouse (MIT)
+## SavedVariables: decades_bookeeper_CONFIG, decades_bookeeper_LOGS, decades_bookeeper_ARCHIVE, decades_bookeeper_ARCHIVE_TIMES
+## IconTexture: Interface/AddOns/decades_bookeeper/Images/icon
+## Category-enUS: Auctions
+## Category-deDE: Auktionen
+## Category-esES: Subastas
+## Category-esMX: Subastas
+## Category-frFR: Ventes
+## Category-itIT: Aste
+## Category-koKR: 경매
+## Category-ptBR: Leilões
+## Category-ruRU: Лоты
+## Category-zhCN: 拍卖
+## Category-zhTW: 拍賣
+
+Embeds.xml
+
+Locales\Manifest.xml
+
+Source\Manifest.xml
