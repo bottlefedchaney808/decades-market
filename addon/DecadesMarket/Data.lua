@@ -329,11 +329,17 @@ end
 -- ---------------------------------------------------------------- caches
 local cache = { t = 0, items = {} }
 
-local function Invalidate() cache = { t = 0, items = {} } end
+local dayMemo = setmetatable({}, { __mode = "k" })
+
+local function Invalidate()
+  cache = { t = 0, items = {} }
+  dayMemo = setmetatable({}, { __mode = "k" })
+end
 local function Fresh()
   local now, day = time(), Data.ScanDay()
   if cache.t == 0 or now - cache.t > HEAVY_TTL or cache.day ~= day then
     cache = { t = now, day = day, items = {} }
+    dayMemo = setmetatable({}, { __mode = "k" })
   end
   return cache
 end
@@ -358,6 +364,8 @@ end
 
 -- Recorded days of an entry, oldest -> newest: { day =, low =, high =, qty = }
 local function EntryDays(e)
+  local hit = dayMemo[e]
+  if hit then return hit end
   local seen, days = {}, {}
   local function scan(sub)
     if type(sub) ~= "table" then return end
@@ -381,6 +389,7 @@ local function EntryDays(e)
   scan(e.h)
   scan(e.l)
   table.sort(days, function(a, b) return a.day < b.day end)
+  dayMemo[e] = days
   return days
 end
 
@@ -2203,7 +2212,12 @@ function Data.EntryDays(e) return EntryDays(e) end
 
 function Data.Versions(id)
   id = ns.Util.ItemID(id)
-  local own = id and ns.Store and ns.Store.Items()
+  if not id then return nil end
+  local c = Fresh()
+  c.versions = c.versions or {}
+  local hit = c.versions[id]
+  if hit then return hit end
+  local own = ns.Store and ns.Store.Items()
   local e = own and own[tostring(id)]
   if type(e) ~= "table" or type(e.vr) ~= "table" then return nil end
   local list, current = {}, 0
@@ -2225,7 +2239,9 @@ function Data.Versions(id)
     if (a.market or 0) ~= (b.market or 0) then return (a.market or 0) > (b.market or 0) end
     return tostring(a.key) < tostring(b.key)
   end)
-  return { current = current, list = list }
+  local out = { current = current, list = list }
+  c.versions[id] = out
+  return out
 end
 
 -- Data.Version(id, key) -> one entry of Data.Versions(id).list, or nil

@@ -229,7 +229,7 @@ local function checkDumpShape(d, opts)
   for _, k in ipairs(OLD_META_KEYS) do check(d.meta[k] ~= nil, "missing meta." .. k) end
   for _, k in ipairs({ "api", "professions", "known", "spellbook" }) do check(d.craft[k] ~= nil, "missing craft." .. k) end
   if SC ~= "legacy_1_4_0" then
-    eq(d.meta.addon_version, "2.20.0", "meta.addon_version")
+    eq(d.meta.addon_version, "2.21.0", "meta.addon_version")
     check(type(d.bag_qty) == "table", "missing bag_qty")
     check(type(d.meta.money) == "number", "missing meta.money")
     eq(d.meta.money, H.player.money, "meta.money")
@@ -416,7 +416,7 @@ local function steps_core()
     eq(ns.db.watch[2589].below, 500, "watch entry kept")
     check(type(ns.db.snapshots) == "table", "snapshots default")
     eq(H.msgs.DB_READY, 1, "DB_READY fired once")
-    eq(ns.VERSION, "2.20.0")
+    eq(ns.VERSION, "2.21.0")
   end)
 end
 
@@ -643,6 +643,8 @@ local function steps_data(hasAuc)
     local req0 = #H.item_requests
     local n2 = U.ItemInfo(1111111)
     eq(n2, nil, "uncached name"); check(#H.item_requests == req0 + 1, "uncached ItemInfo must request a load")
+    U.ItemInfo(1111111); U.ItemLabel(1111111)
+    eq(#H.item_requests, req0 + 1, "scrolling past an uncached item does not ask the client again")
     check(has(U.ItemLabel(2589), "Test Item 2589") and has(U.ItemLabel(2589), "|cff"), "ItemLabel cached")
     eq(U.ItemLabel(1111111), "item 1111111")
     eq(U.ItemInfo("garbage"), nil)

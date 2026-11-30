@@ -3,7 +3,7 @@
 local ADDON, ns = ...
 ns = ns or {}
 
-ns.VERSION = "2.20.0"
+ns.VERSION = "2.21.0"
 ns.ADDON = ADDON or "DecadesMarket"
 
 local PREFIX = "|cff33ff99Decades Market|r "
@@ -218,10 +218,26 @@ end
 local QUALITY_HEX = { [0] = "9d9d9d", "ffffff", "1eff00", "0070dd", "a335ee",
                       "ff8000", "e6cc80", "00ccff" }
 
--- name, link, quality, icon  (nil name = not cached yet; a load is requested)
+-- name, link, quality, icon  (nil name = not cached yet; a load is requested once, then again
+-- only after a short wait). Scrolling a list used to ask the client again for every visible
+-- uncached row on every frame of the drag, which is what stuttered the auction house.
+local itemInfoCache = {}
+local ITEM_MISS_WAIT = 2
+
+local function ItemNow()
+  if type(GetTime) == "function" then return GetTime() end
+  return time()
+end
+
 function Util.ItemInfo(id)
   id = Util.ItemID(id)
   if not id then return nil end
+  local hit = itemInfoCache[id]
+  local now = ItemNow()
+  if hit then
+    if hit.name then return hit.name, hit.link, hit.quality, hit.icon end
+    if now - hit.at < ITEM_MISS_WAIT then return nil end
+  end
   local name, link, quality, icon
   local ok = pcall(function()
     local getter = (C_Item and C_Item.GetItemInfo) or GetItemInfo
@@ -243,8 +259,20 @@ function Util.ItemInfo(id)
     end
   end)
   if not ok then return nil end
+  if name then
+    itemInfoCache[id] = { name = name, link = link, quality = quality, icon = icon }
+  else
+    itemInfoCache[id] = { at = now }
+  end
   return name, link, quality, icon
 end
+
+-- the client finished a load: the next read may have the name, without asking again on a timer
+ns.RegisterEvent("GET_ITEM_INFO_RECEIVED", function(_, itemID)
+  itemID = tonumber(itemID)
+  local hit = itemID and itemInfoCache[itemID]
+  if hit and not hit.name then itemInfoCache[itemID] = nil end
+end)
 
 function Util.ItemLabel(id)
   local name, _, quality = Util.ItemInfo(id)

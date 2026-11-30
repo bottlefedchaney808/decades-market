@@ -1,4 +1,4 @@
-# Decades Market 2.20.0
+# Decades Market 2.21.0
 
 This folder is the live addon in `bottlefedchaney808/decades-market`. Commits before the 2.13.0 publish were handoff markdown through 2.7.0. `backups/game-20261127-2.12.4` is the newest full addon copy before 2.13.0. SavedVariables and `out/wow_market.db` are not in git.
 
@@ -138,6 +138,10 @@ A page for what is rising and worth sitting on. It is our own reading of the gui
 - A buy needs the rise (about 8%) and more than one sign that buyers want it: several up steps, the rise holding across windows, measured sales, or listings thinning. The line says how many to buy and the highest price.
 - **A leap, a one-seller wall, or a spike into growing supply is not a buy.** Show setups lists those as don't buy.
 - **Buy** opens the Buy panel. Gold, the cap, your own listings, item versions and Confirm are unchanged. **Watch** alerts at the buy price and at the target.
+
+## Moving through a list (2.21.0)
+
+Scrolling a list, or moving the cursor across auction-house rows, used to ask the client to load every item again on each frame and rebuild that item's price history each time. A name is asked for once, and the history, the trend and the version list are kept until prices change. Dragging a list's scrollbar moves the thumb every frame and repaints the rows at most 20 times a second. Buy, post and cancel checks are unchanged.
 
 ## Pulse filters (2.20.0)
 

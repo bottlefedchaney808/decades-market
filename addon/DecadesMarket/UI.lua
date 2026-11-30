@@ -1259,20 +1259,42 @@ local function newList(parent, w, h, rowH, opts)
 	track:Hide()
 	L.track, L.thumb = track, thumb
 
-	local function stopDrag() f:SetScript("OnUpdate", nil) end
+	local function stopDrag()
+		f:SetScript("OnUpdate", nil)
+		L.dragCursor = nil
+		if L.rowsDirty then
+			L.rowsDirty = nil
+			L:PaintRows()
+		end
+	end
 	thumb:SetScript("OnMouseDown", function()
 		local _, cy = GetCursorPosition()
 		local scale = f:GetEffectiveScale()
 		if type(scale) ~= "number" or scale <= 0 then scale = 1 end
-		L.dragY, L.dragOff = cy / scale, L.offset
+		L.dragY, L.dragOff, L.dragCursor = cy / scale, L.offset, nil
 		f:SetScript("OnUpdate", function()
 			local _, y = GetCursorPosition()
+			if y == L.dragCursor then return end
+			L.dragCursor = y
 			local sc2 = f:GetEffectiveScale()
 			if type(sc2) ~= "number" or sc2 <= 0 then sc2 = 1 end
 			local room = (L.trackH or 0) - (L.thumbH or 0)
-			local maxOff = max(1, #L.items - L.vis)
-			if room > 0 then
-				L:ScrollTo(L.dragOff + floor((L.dragY - y / sc2) / room * maxOff + 0.5))
+			local maxOff = max(0, #L.items - L.vis)
+			if room <= 0 or maxOff <= 0 then return end
+			local off = L.dragOff + floor((L.dragY - y / sc2) / room * maxOff + 0.5)
+			if off < 0 then off = 0 elseif off > maxOff then off = maxOff end
+			if off == L.offset then return end
+			L.offset = off
+			L:PlaceThumb()
+			-- the thumb follows the cursor every frame; the rows, which read prices and
+			-- ask the client for item names, repaint at most 20 times a second
+			local now = (type(GetTime) == "function" and GetTime()) or time()
+			if not L.paintedAt or now - L.paintedAt >= 0.05 then
+				L.paintedAt = now
+				L.rowsDirty = nil
+				L:PaintRows()
+			else
+				L.rowsDirty = true
 			end
 		end)
 	end)
@@ -1372,7 +1394,7 @@ local function newList(parent, w, h, rowH, opts)
 		end
 	end
 
-	function L.Update(self)
+	function L.PaintRows(self)
 		local n = #self.items
 		local maxOff = max(0, n - self.vis)
 		if self.offset > maxOff then self.offset = maxOff end
@@ -1390,6 +1412,12 @@ local function newList(parent, w, h, rowH, opts)
 				row:Hide()
 			end
 		end
+		if n == 0 then self.empty:Show() else self.empty:Hide() end
+	end
+
+	function L.PlaceThumb(self)
+		local n = #self.items
+		local maxOff = max(0, n - self.vis)
 		if n > self.vis then
 			self.track:Show()
 			local th = max(18, floor(self.trackH * self.vis / n + 0.5))
@@ -1404,7 +1432,11 @@ local function newList(parent, w, h, rowH, opts)
 			self.thumb:Hide()
 			self.track:Hide()
 		end
-		if n == 0 then self.empty:Show() else self.empty:Hide() end
+	end
+
+	function L.Update(self)
+		self:PaintRows()
+		self:PlaceThumb()
 	end
 
 	function L.ScrollTo(self, off)
@@ -2656,8 +2688,8 @@ local function paintCategories(P)
 		P.fDemand.label:SetText(DEMAND_LABEL[filt.demand] or "Demand: any")
 		P.fSignal.label:SetText(SIGNAL_LABEL[filt.signal] or "Signals: any")
 		local shown = dcall("CategoryItems", sel, 10000, filt, sig) or {}
-		local allN = dcall("CategoryItems", sel, 10000) or {}
-		P.viewNote:SetText(format("%s of %s items. Filters apply in the list and the map, on every category.", commas(#shown), commas(#allN)))
+		local allN = tonumber(selCat.count) or #shown
+		P.viewNote:SetText(format("%s of %s items. Filters apply in the list and the map, on every category.", commas(#shown), commas(allN)))
 		local none = #shown == 0
 		if asList then
 			if P.drillEmpty then P.drillEmpty:Hide() end
