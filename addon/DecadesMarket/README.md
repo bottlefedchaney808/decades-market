@@ -1,4 +1,4 @@
-# Decades Market 2.13.0
+# Decades Market 2.14.0
 
 This folder is the live addon in `bottlefedchaney808/decades-market`. Commits before the 2.13.0 publish were handoff markdown through 2.7.0. `backups/game-20261127-2.12.4` is the newest full addon copy before 2.13.0. SavedVariables and `out/wow_market.db` are not in git.
 
@@ -116,6 +116,15 @@ the guild.
   quote is open spoils the quote (a search resets the house's commodity list). Confirm now refuses then: "Decades
   GuildOps searched while the quote was open; nothing was bought, ask for a new price". The Buy panel sits beside
   Decades' Market side panel instead of over it.
+
+## Resets: buy a price level (2.14.0)
+
+On a reset's detail, each clear-to row has two buttons beside the level:
+
+- **Only** buys the units listed at that price, and not the cheaper ones. The Buy line's cap and floor are both that price.
+- **Up to** buys that price and every cheaper one (the clear-to depth). **Buy out** and Alt-click still do this for the depth you picked.
+
+Both open the Buy panel. Nothing is bought until you click there. Gold, the cap, your own listings, item versions and Confirm are unchanged. A commodity quote the house fills from cheaper listings is let go.
 
 ## Books: the Decades Bookkeeper (2.13.0)
 
@@ -351,7 +360,9 @@ Every page that recommends a purchase can now buy it, through one **Buy panel** 
 | --- | --- |
 | **Alt-click any item row, on any page** | that item. Pages with their own numbers use them (below); elsewhere 1 unit with the market price as the cap |
 | Sniper: **Buy** on each row, **Buy all** in the footer | the row's units, capped at its "buy up to" price (Buy all: the first 40 rows) |
-| Resets: **Buy out** on the detail, Alt-click a row | every unit up to the chosen clear-to price, capped at that price |
+| Resets: **Only** on a level | the units at that price only. The floor and the cap are both that price. A quote filled from cheaper listings is let go |
+| Resets: **Up to** on a level | that price and every cheaper one, capped at that price |
+| Resets: **Buy out** on the detail, Alt-click a row | the same as **Up to** for the depth you picked |
 | Shopping lists: **Buy this list**, Alt-click a line | each line's wanted quantity at its own cap |
 | Craft profit: **Buy materials**, Alt-click a recipe | the recipe's materials, with the **packs** stepper |
 | Craft to vendor: **Buy materials**, Alt-click a recipe | the same, starting at as many packs as still pay |

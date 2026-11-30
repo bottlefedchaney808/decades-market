@@ -63,7 +63,7 @@ end
 
 -- ---------------------------------------------------------------- state
 local basket = nil   -- { title, source, recipe, outId, outQty, packs, useBags, lines = { line }, cur, spent, made }
--- line = { id, per (units per pack, recipe lines), qty (units to buy at auction), max (cap per unit), userMax,
+-- line = { id, per (units per pack, recipe lines), qty (units to buy at auction), max (cap per unit), min (floor per unit), userMax,
 --          bought, spent, vendor (units a merchant sells cheaper), vendorPrice, scanCost, approx, noPrice, note, unknown }
 local results = {}   -- [itemID] = { t, kind = "commodity"|"item", full, rows = { { p = unit, q, a = auctionID, amt, mine } } }
 local flight = nil   -- { kind = "search"|"quote"|"confirm"|"bid", id, token, t0, ... }
@@ -191,8 +191,10 @@ function Tools.BuyStart(spec)
         local vkey = (type(x.vkey) == "string" and x.vkey ~= "") and x.vkey or nil
         local cap = tonumber(x.max)
         cap = cap and cap >= 1 and floor(cap) or Tools.BuyCap(id, vkey)
+        local floorP = tonumber(x.min)
+        floorP = floorP and floorP >= 1 and floor(floorP) or nil
         b.lines[#b.lines + 1] = { id = id, key = KeyOf(id, vkey), vkey = vkey, vname = vkey and x.vname or nil,
-                                  qty = qty, max = cap and floor(cap) or nil, userMax = tonumber(x.max) and true or nil,
+                                  qty = qty, max = cap and floor(cap) or nil, min = floorP, userMax = tonumber(x.max) and true or nil,
                                   noPrice = cap == nil or nil, bought = 0, spent = 0, note = x.note }
       end
     end
@@ -342,26 +344,30 @@ local function Live(l)
   local res = results[l.key]
   if not res then return nil end
   local need, cap = Need(l), l.max or 0
+  local floorP = l.min
   -- all*: the whole need bought cheapest first across every price level, the cap ignored (what "Buy all" pays):
-  -- allUnits (less than need when not that many are listed), allCost, allTop (the dearest unit price it reaches)
+  -- allUnits (less than need when not that many are listed), allCost, allTop (the dearest unit price it reaches).
+  -- A floor (one price level) keeps "Buy all" inside that band, so it cannot pull cheaper or dearer listings.
   local out = { kind = res.kind, age = Now() - res.t, under = 0, units = 0, cost = 0, cheapest = nil, full = res.full,
                 otherVersions = res.otherVersions, allUnits = 0, allCost = 0, allTop = nil }
   for _, r in ipairs(res.rows) do
     if not r.mine and not (r.a and tried[r.a] and res.kind == "item") then
       if not out.cheapest then out.cheapest = r.p end
-      if out.allUnits < need then
+      local above = (not floorP or r.p >= floorP)
+      local forAll = above and (not floorP or r.p <= cap)
+      if forAll and out.allUnits < need then
         local take = (res.kind == "commodity") and min(r.q, need - out.allUnits) or r.q
         out.allUnits = out.allUnits + take
         out.allCost = out.allCost + ((res.kind == "commodity") and take * r.p or (r.amt or r.p * r.q))
         out.allTop = r.p
       end
-      if r.p <= cap then
+      if above and r.p <= cap then
         out.under = out.under + r.q
         if res.kind == "commodity" then
           local take = min(r.q, need - out.units)
           if take > 0 then out.units, out.cost = out.units + take, out.cost + take * r.p end
         elseif not out.auction and need > 0 then
-          out.auction = r   -- the cheapest buyable auction: one per click
+          out.auction = r   -- the cheapest buyable auction in the band: one per click
           out.units, out.cost = r.q, r.amt
         end
       end
@@ -505,7 +511,10 @@ Check = function()
   if live.units == 0 then
     c.action = "search"
     local s
-    if live.cheapest and c.all then
+    if l.min and live.cheapest and not c.all then
+      s = string.format("Nothing is listed at %s. The cheapest is %s. Cheaper listings are left alone.",
+        I.Money(l.min), I.Money(live.cheapest))
+    elseif live.cheapest and c.all then
       s = string.format("Nothing is listed at or under your cap of %s. %s", I.Money(l.max), AllSentence(l, live, c.all))
     elseif live.cheapest then
       s = string.format("Nothing is listed at or under your cap of %s; the cheapest is %s. Raise the cap, skip this line, or search again later.",
@@ -529,6 +538,11 @@ Check = function()
     local s = string.format("Asks the house for the price of %d, about %s each. Nothing is bought until you click Confirm.", live.units, I.Money(floor(live.cost / live.units + 0.5)))
     if c.all then
       s = string.format("Only %d of %d are at or under your cap of %s (%s). %s", live.units, Need(l), I.Money(l.max), I.Money(live.cost), AllSentence(l, live, c.all))
+    end
+    if l.min and l.min == l.max then
+      s = s .. string.format(" Only listings at %s. Cheaper ones are left alone.", I.Money(l.min))
+    elseif l.min then
+      s = s .. string.format(" Only listings from %s up to the cap.", I.Money(l.min))
     end
     return Say(c, string.format("Buy %d for %s", live.units, I.Money(live.cost)), s)
   end
@@ -602,7 +616,7 @@ local function Done(success, why)
         local left = f.qty
         for _, r in ipairs(res.rows) do
           if left <= 0 then break end
-          if not r.mine and r.p <= (f.cap or math.huge) then
+          if not r.mine and r.p <= (f.cap or math.huge) and (not f.floor or r.p >= f.floor) then
             local take = min(r.q, left)
             r.q, left = r.q - take, left - take
           end
@@ -756,6 +770,7 @@ local function Confirm()
   local l = LineOf(q.line)
   -- a "Buy all" took units past the cap: Done takes them off the live rows whatever their price
   flight.cap = q.budget and math.huge or (l and l.max)
+  flight.floor = l and l.min
   if I.NoteRequest then I.NoteRequest(string.format("purchase of %d x %s", q.qty, I.Name(q.id))) end
   local ok, err = pcall(A.ConfirmCommoditiesPurchase, q.id, q.qty)
   Trace("confirm", q.id .. " x" .. q.qty, ok and q.total or ("raised: " .. tostring(err)))
@@ -915,7 +930,7 @@ function Tools.BuyState()
                                 left = quote.expires and max(0, quote.expires - Now()) or nil, houseLeft = quote.houseLeft } end
   for _, l in ipairs(b.lines) do
     local x = { id = l.id, key = l.key, vkey = l.vkey, vname = l.vname, per = l.per, total = l.total, have = l.have, qty = l.qty, bought = l.bought, spent = l.spent, need = Need(l),
-                max = l.max, userMax = l.userMax, vendor = l.vendor or 0, vendorPrice = l.vendorPrice, scanCost = l.scanCost,
+                max = l.max, min = l.min, userMax = l.userMax, vendor = l.vendor or 0, vendorPrice = l.vendorPrice, scanCost = l.scanCost,
                 approx = l.approx, noPrice = l.noPrice, note = l.note, snote = l.snote, unknown = l.unknown, live = Live(l) }
     if x.need == 0 then x.state = (x.vendor > 0) and "vendor" or "done"
     elseif not l.max then x.state = "nocap"
@@ -948,7 +963,7 @@ local function OnSearch(id, itemKey)
     for _, r in ipairs(rec.rows) do
       if not r.mine then
         listed = listed + r.q
-        if r.p <= (l.max or 0) then under = under + r.q end
+        if r.p <= (l.max or 0) and (not l.min or r.p >= l.min) then under = under + r.q end
       end
     end
     -- more may hide under the cap, or (for "Buy all") the rows so far do not cover the need at any price
@@ -1019,6 +1034,19 @@ ns.RegisterEvent("COMMODITY_PRICE_UPDATED", function(_, unit, total)
   if not total then over = true
   elseif f.budget then over = total > f.budget
   else over = total > f.qty * cap end
+  local floorP = l and l.min
+  if not over and floorP and unit and unit < floorP then
+    Release("under floor")
+    if l then
+      l.note = string.format("The house would buy cheaper listings first (about %s each, under this level's %s). Nothing was bought.",
+        I.Money(unit), I.Money(floorP))
+    end
+    local res = results[key]
+    if res then res.t = 0 end
+    Changed()
+    Auto()
+    return
+  end
   if over then
     Release(f.budget and "over budget" or "over cap")
     if l then

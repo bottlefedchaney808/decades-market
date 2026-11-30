@@ -77,13 +77,21 @@ end
 
 local LADDER_COLS = {
 	-- key, head, x, w, align
-	{ "mark", "", 8, 90, "LEFT" }, { "up", "CLEARS UP TO", 100, 76, "RIGHT" }, { "units", "UNITS", 178, 44, "RIGHT" },
-	{ "cost", "COST", 226, 70, "RIGHT" }, { "relist", "RE-LIST AT", 300, 70, "RIGHT" }, { "full", "IF ALL SELLS", 374, 80, "RIGHT" },
-	{ "exp", "EXPECTED", 458, 80, "RIGHT" }, { "roi", "RETURN", 542, 46, "RIGHT" }, { "sells", "SELLS FIRST", 592, 62, "RIGHT" },
+	{ "mark", "", 4, 78, "LEFT" }, { "up", "CLEARS UP TO", 84, 68, "RIGHT" }, { "units", "UNITS", 154, 40, "RIGHT" },
+	{ "cost", "COST", 196, 62, "RIGHT" }, { "relist", "RE-LIST AT", 260, 62, "RIGHT" }, { "full", "IF ALL SELLS", 324, 70, "RIGHT" },
+	{ "exp", "EXPECTED", 396, 68, "RIGHT" }, { "roi", "RETURN", 466, 42, "RIGHT" }, { "sells", "SELLS FIRST", 510, 54, "RIGHT" },
 }
 local LADDER_ROWS = 8
 local LADDER_Y = 92
 local LADDER_H = 21
+
+local function openResetBuy(row, cand, how)
+	if not row or not cand or not UI.ShowBuy then return end
+	local line = TK.call("ResetBuyLine", row.id, cand, how)
+	if type(line) ~= "table" then return end
+	local word = (how == "level") and "this price" or "up through"
+	UI.ShowBuy({ title = "Reset: " .. Kit.itemLabel(row.id) .. " (" .. word .. ")", source = "reset", lines = { line } })
+end
 
 local function buildDetail(P, page)
 	local D = CreateFrame("Frame", nil, page)
@@ -114,10 +122,8 @@ local function buildDetail(P, page)
 	-- buy the chosen depth out: every unit up to the clear-to price, and not a copper above it
 	D.buy = button(D, "Buy out", 76, 22, function()
 		local row = P.selRow
-		if not row or not UI.ShowBuy then return end
-		local c = chosen(P, row)
-		UI.ShowBuy({ title = "Reset: " .. Kit.itemLabel(row.id), source = "reset",
-			lines = { { id = row.id, qty = math.floor((c.units or 0) + 0.5), max = c.lastClearedPrice } } })
+		if not row then return end
+		openResetBuy(row, chosen(P, row), "through")
 	end, true, "buy:open")
 	D.buy:SetPoint("RIGHT", D.watch, "LEFT", -6, 0)
 	D.icon = D:CreateTexture(nil, "ARTWORK")
@@ -150,8 +156,8 @@ local function buildDetail(P, page)
 		end
 	end
 	local hr = fs(D, 9, K.dim, "CENTER")
-	hr:SetPoint("TOPLEFT", D, "TOPLEFT", 660, -(LADDER_Y - 13))
-	hr:SetWidth(60)
+	hr:SetPoint("TOPLEFT", D, "TOPLEFT", 566, -(LADDER_Y - 13))
+	hr:SetWidth(52)
 	hr:SetText("RISK")
 	D.rows = {}
 	for i = 1, LADDER_ROWS do
@@ -173,8 +179,18 @@ local function buildDetail(P, page)
 			r.t[c[1]] = f
 		end
 		r.chip = newChip(r)
-		r.chip:SetPoint("LEFT", r, "LEFT", 660, 0)
-		r.chip:SetWidth(60)
+		r.chip:SetPoint("LEFT", r, "LEFT", 566, 0)
+		r.chip:SetWidth(52)
+		r.only = button(r, "Only", 46, 18, function(self)
+			local host = self:GetParent()
+			openResetBuy(host.row, host.cand, "level")
+		end, nil, "reset:only")
+		r.only:SetPoint("RIGHT", r, "RIGHT", -54, 0)
+		r.upto = button(r, "Up to", 50, 18, function(self)
+			local host = self:GetParent()
+			openResetBuy(host.row, host.cand, "through")
+		end, nil, "reset:upto")
+		r.upto:SetPoint("RIGHT", r, "RIGHT", -2, 0)
 		r:RegisterForClicks("LeftButtonUp")
 		UI.AttachHelp(r, "reset:depth", "ANCHOR_TOP")
 		r:HookScript("OnEnter", function(self) self.bg:SetColorTexture(1, 1, 1, 0.08) end)
@@ -293,9 +309,9 @@ local function buildReset(page)
 		end,
 		buyOf = function(it)
 			if it.header then return nil end
-			local c = chosen(P, it)
-			return { title = "Reset: " .. Kit.itemLabel(it.id), source = "reset",
-				lines = { { id = it.id, qty = math.floor((c.units or 0) + 0.5), max = c.lastClearedPrice } } }
+			local line = TK.call("ResetBuyLine", it.id, chosen(P, it), "through")
+			if type(line) ~= "table" then return nil end
+			return { title = "Reset: " .. Kit.itemLabel(it.id) .. " (up through)", source = "reset", lines = { line } }
 		end,
 		onClick = function(row, it, button)
 			if it.header then return end

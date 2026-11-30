@@ -1,11 +1,11 @@
 # Decades Market — every calculation (through addon 2.7.0)
 
-**Current tree: addon 2.13.0** in `addon/DecadesMarket/` of this repository. Commits before the 2.13.0 publish were handoff markdown through 2.7.0.
+**Current tree: addon 2.14.0** in `addon/DecadesMarket/` of this repository. Commits before the 2.13.0 publish were handoff markdown through 2.7.0.
 
 Companion to `HANDOFF_INTEGRATION.md`. That file says what to build and where; this one
 states every number the addon and the pipeline computed through 2.7.0.
 Each section names the file and function it was read from. Where this file and the code
-disagree, the code wins and this file is wrong. 2.8.0 through 2.13.0 (the auction-house watch, Decades' price file and order book, the guild undercut guard, the saved-file budget, Books) are in `addon/DecadesMarket/README.md` and the Lua headers, not in the sections below.
+disagree, the code wins and this file is wrong. 2.8.0 through 2.14.0 (the auction-house watch, Decades' price file and order book, the guild undercut guard, the saved-file budget, Books, reset bulk buy) are in `addon/DecadesMarket/README.md` and the Lua headers, not in the sections below. Section 27's reset rows include the 2.14.0 floor.
 
 Written 2026-11-12 against 2.5.1; brought up to 2.7.0 on 2026-11-17 (sections 11, 19,
 24 and the new 27). Nothing in the code changed to produce it. It was not re-derived against 2.13.0.
@@ -1205,7 +1205,8 @@ time). Nothing is stored when every listing is the plain item. A version is curr
 | Source | Units | Cap per unit |
 | --- | --- | --- |
 | Sniper | the row's units | the row's `maxBuy` |
-| Resets | units up to the chosen clear-to level | that level's price |
+| Resets, **Only** | units at that price (`levelQty`) | that level's price, and the floor is the same price |
+| Resets, **Up to** / **Buy out** / Alt-click | units up through the chosen clear-to level | that level's price |
 | Shopping list | the line's want | the line's cap |
 | Item card / Alt-click | 1 | market price (the version's when it is one) |
 | Recipe, n packs | `max(0, per x n - held in bags)` when "use bags" is on | below |

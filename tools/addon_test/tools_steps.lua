@@ -376,6 +376,16 @@ function M.tools()
     check(best.breakEvenFraction and best.breakEvenFraction < 0.2, "break-even fraction " .. tostring(best.breakEvenFraction))
     check(best.risk.points <= 3 and #best.risk.reasons >= 1, "risk reasons present")
     check(#row.levels >= 2, "every clear-to level is evaluated: " .. #row.levels)
+    local byLevel = {}
+    for _, c in ipairs(row.levels) do byLevel[c.level] = c end
+    eq(byLevel[2].levelQty, 1); eq(byLevel[2].units, 3)
+    eq(byLevel[3].levelQty, 1); eq(byLevel[3].units, 4); eq(byLevel[3].lastClearedPrice, 70)
+    local only = T.ResetBuyLine(9001, byLevel[3], "level")
+    eq(only.id, 9001); eq(only.qty, 1); eq(only.max, 70); eq(only.min, 70)
+    local thru = T.ResetBuyLine(9001, byLevel[3], "through")
+    eq(thru.qty, 4); eq(thru.max, 70); eq(thru.min, nil)
+    eq(T.ResetBuyLine(9001, byLevel[3], "nope").min, nil, "anything but level is the cumulative buy")
+    eq(T.ResetBuyLine(nil, byLevel[3], "level"), nil)
     eq(std.topProfit, 9001); eq(std.topRoi, 9001)
     check(std.skipped.mode >= 2, "the failing and the no-evidence items are hidden in this view")
     -- deep book never examined, never flagged
@@ -530,7 +540,22 @@ function M.tools()
     noerr(mark, "reset detail")
     local dt = texts()
     check(has(dt, "Watch this reset") and has(dt, "IF ALL SELLS") and has(dt, "EXPECTED"), "reset detail: " .. dt:sub(1, 500))
+    check(has(dt, "Only") and has(dt, "Up to"), "each clear-to level can be bought")
     help_ok("reset detail")
+    local onlyB, upB
+    for _, w in ipairs(H.widgets) do
+      if w.__.type == "Button" and w:IsVisible() and w:GetParent() and w:GetParent().cand and w:GetParent().cand.level == 3 then
+        if w.helpRef == "reset:only" then onlyB = w elseif w.helpRef == "reset:upto" then upB = w end
+      end
+    end
+    check(onlyB and upB, "Only and Up to sit on level 3")
+    onlyB:Click()
+    local bs = T.BuyState()
+    check(bs and bs.source == "reset" and bs.lines[1].qty == 1 and bs.lines[1].max == 70 and bs.lines[1].min == 70, "Only buys that price")
+    upB:Click()
+    bs = T.BuyState()
+    check(bs and bs.lines[1].qty == 4 and bs.lines[1].max == 70 and bs.lines[1].min == nil, "Up to buys this level and every cheaper one")
+    ns.UI.HideBuy()
     mark = #H.chat
     UI.ShowItem(9001); H.advance(0.2)
     noerr(mark, "item card")
@@ -2293,6 +2318,40 @@ function M.tools()
     out = say("/dm buy cancel"); check(has(out, "Nothing is waiting") or has(out, "Let go"), out)
     T.BuyClear(); eq(T.BuyState(), nil)
     ns.UI.HideBuy()
+    T.BuyPanelShown(true)
+    -- 2.14.0: a floor keeps one price level. Cheaper rows, our own rows, other versions, gold and Confirm still hold.
+    book[8840] = { kind = "commodity", rows = { { 100, 10 }, { 115, 12, true }, { 115, 8 }, { 130, 20 } } }
+    T.BuyStart({ lines = { { id = 8840, qty = 8, max = 115, min = 115 } } }); H.advance(2.5)
+    c = T.BuyCheck(); eq(c.action, "buy"); eq(c.qty, 8, "the other sellers at 115, not the cheaper 10 and not ours"); eq(c.cost, 115 * 8)
+    check(has(c.sentence, "Only listings at"), c.sentence or "")
+    local cancelF = m.cancel
+    local confirmF = m.confirm
+    T.BuyStep(); H.advance(1)
+    eq(m.confirm, confirmF, "a quote filled from cheaper listings is not a confirm")
+    eq(m.cancel, cancelF + 1, "that quote is let go")
+    check(has(T.BuyState().lines[1].note or "", "cheaper listings"), T.BuyState().lines[1].note or "")
+    book[8841] = { kind = "commodity", rows = { { 115, 8 }, { 130, 40 } } }
+    T.BuyStart({ lines = { { id = 8841, qty = 8, max = 115, min = 115 } } }); H.advance(2.5)
+    c = T.BuyCheck(); eq(c.action, "buy"); eq(c.qty, 8); eq(c.cost, 920)
+    local goldF = H.player.money
+    H.player.money = 100
+    eq(T.BuyCheck().reasonKey, "nogold")
+    H.player.money = goldF
+    confirmF = m.confirm
+    T.BuyStep(); H.advance(1)
+    c = T.BuyCheck(); eq(c.action, "confirm"); eq(c.cost, 920); eq(m.confirm, confirmF, "Confirm is still a second click")
+    eq(T.BuyStep(c.rev).reasonKey, "quotechanged", "the guard still refuses an immediate confirm")
+    H.advance(0.7)
+    c = T.BuyCheck(); eq(c.action, "confirm")
+    T.BuyStep(c.rev); H.advance(1)
+    eq(T.BuyState().lines[1].bought, 8)
+    book[8843] = { kind = "item", rows = { { 3000, 1 }, { 5000, 1 }, { 5000, 1, true } } }
+    T.BuyStart({ lines = { { id = 8843, qty = 1, max = 5000, min = 5000 } } }); H.advance(2.5)
+    c = T.BuyCheck(); eq(c.action, "bid"); eq(c.auction, 88432, "the 5000 that is not ours, not the cheaper 3000"); eq(c.cost, 5000)
+    book[8842] = { kind = "item", rows = { { 3000, 1, false, ring(8842, 12751, "Monkey") }, { 5000, 1, false, ring(8842, 12723, "Boar") }, { 4000, 1, false, ring(8842, 12723, "Boar") } } }
+    T.BuyStart({ lines = { { id = 8842, qty = 1, max = 5000, min = 5000, vkey = "12723", vname = "Ring of the Boar" } } }); H.advance(2.5)
+    c = T.BuyCheck(); eq(c.action, "bid"); eq(c.auction, 88422, "the Boar at 5000, not the cheaper Boar and not the Monkey")
+    T.BuyClear(); ns.UI.HideBuy()
     eq(m.busy, 0, "nothing was searched while a purchase was held")
     for k, v in pairs(saved) do AH[k] = v end
     eq(#ns.errors, 0, "no ns errors: " .. table.concat(ns.errors, "; "))

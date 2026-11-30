@@ -489,7 +489,9 @@ Tools.HELP = {
       sort_risk = { title = "Sort: lowest risk", text = "Lowest risk points first, then expected profit. Risk counts weak evidence, slow selling, queues, fast new supply and large re-list multiples." },
       back = { title = "Back to the list", text = "Returns to the list of reset candidates. Nothing is bought or changed." },
       open = { title = "Open the reset finder", text = "Opens the Resets page on this item so you can see every clear-to depth." },
-      depth = { title = "Choose this depth", text = "Uses this clear-to level instead of the suggested one, for the row in the list and for the watch alert. The numbers are the same maths for every depth." },
+      depth = { title = "Choose this depth", text = "Uses this clear-to level instead of the suggested one, for the row in the list, for Buy out and for the watch alert. The numbers are the same maths for every depth. Only and Up to on the row buy without changing the pick." },
+      only = { title = "Buy this price only", text = "Opens the Buy panel on the units listed at this price, and not the cheaper ones. The cap and the floor are both this price. Nothing is bought until you click in the panel. The usual checks still apply: live search, your gold, your own listings, item versions, and Confirm for a commodity. If cheaper listings would be bought first, the price is let go and nothing is bought." },
+      upto = { title = "Buy up through this price", text = "Opens the Buy panel on this price and every cheaper one: the units up to this clear-to level, capped at this price. Nothing is bought until you click in the panel. The usual checks still apply." },
       item = { title = "Item card", text = "Opens the item's card with its price history, order book and sell-time estimate." },
       watch = {
         title = "Watch this reset",

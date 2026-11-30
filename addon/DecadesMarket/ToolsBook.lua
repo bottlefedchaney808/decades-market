@@ -192,7 +192,8 @@ end, "snipe - listings well below market price from your last scan")
 --              evidence = { grade, pairs, hours }, levels = { candidate… }, best = candidate, bestRoi = candidate,
 --              rank = { tier, evidence ("backed"|"partial"|"unproven"), weight, markup, sanity, score, suspect, why } }  (see RankRow)
 -- candidate (one per "clear up to level j", every level evaluated) = {
---   level = j, units, cost, avgUnit, lastClearedPrice, nextPrice,
+--   level = j, units (everything up through this level), levelQty (units at this price only),
+--   cost, avgUnit, lastClearedPrice, nextPrice,
 --   relist (price used), relistCap = "history"|nil, queueAhead (units of the remaining book at or under relist),
 --   netUnit (relist after cut), profitFull (everything sells at relist),
 --   deposit, depositExact, soldFraction (expected share of the stock that sells before the floor is undercut),
@@ -315,6 +316,7 @@ local function EvaluateItem(id, book, mode, md, budget)
         if pts == 0 then why[#why + 1] = "no risk factor found" end
         local c = {
           level = j, units = N, cost = cumCost, avgUnit = cumCost / N, lastClearedPrice = last,
+          levelQty = levels[j].qty,
           nextPrice = levels[j + 1].price, relist = relist, relistCap = capped, queueAhead = ahead,
           netUnit = netUnit, profitFull = profitFull, deposit = deposit, depositExact = depExact,
           soldFraction = soldFrac, soldModeled = modeled, hoursToSell = hoursSell, hoursToUndercut = tUndercut,
@@ -512,6 +514,26 @@ function Tools.ResetWatch(id, cand)
   local st = I.State()
   if st then st.resetWatch[id] = { price = price, t = time() } end
   return { ok = true, price = price, rows = {} }
+end
+
+-- Tools.ResetBuyLine(id, candidate, how) -> one Buy-panel line, or nil.
+-- how "level": the units at that price only (floor and cap are that price).
+-- how "through": that price and every cheaper one (cap is that price, no floor).
+-- The Buy panel still searches live and runs BuyCheck / BuyStep. Nothing is bought here.
+function Tools.ResetBuyLine(id, cand, how)
+  id = ns.Util.ItemID(id)
+  if not id or type(cand) ~= "table" then return nil end
+  local price = math.floor(tonumber(cand.lastClearedPrice) or 0)
+  if price < 1 then return nil end
+  local qty
+  if how == "level" then
+    qty = math.floor(tonumber(cand.levelQty) or 0)
+    if qty < 1 then return nil end
+    return { id = id, qty = qty, max = price, min = price }
+  end
+  qty = math.floor((tonumber(cand.units) or 0) + 0.5)
+  if qty < 1 then return nil end
+  return { id = id, qty = qty, max = price }
 end
 
 function Tools.ResetLines(r, n)

@@ -1,6 +1,6 @@
 # Decades Market — implementation handoff (revision 4, addon 2.7.0)
 
-**Current tree: addon 2.13.0.** `addon/DecadesMarket/DecadesMarket.toc` and `addon/DecadesMarket/Core.lua` both say 2.13.0. This repository is that tree. Commits before the 2.13.0 publish were handoff markdown through 2.7.0. Addon snapshots are in `backups/game-*` (newest full copy before 2.13.0: `backups/game-20261127-2.12.4`). SavedVariables, `dumps/`, `out/wow_market.db`, and the 53 MB overflow file are local-only and are not in git. The rest of this file is revision 4 as written for 2.7.0. Where it disagrees with `addon/DecadesMarket/`, the code wins. Behavior after 2.7.0 is in that folder's README (2.8.0 through 2.13.0).
+**Current tree: addon 2.14.0.** `addon/DecadesMarket/DecadesMarket.toc` and `addon/DecadesMarket/Core.lua` both say 2.14.0. This repository is that tree. Commits before the 2.13.0 publish were handoff markdown through 2.7.0. Addon snapshots are in `backups/game-*` (newest full copy before 2.13.0: `backups/game-20261127-2.12.4`). SavedVariables, `dumps/`, `out/wow_market.db`, and the 53 MB overflow file are local-only and are not in git. The rest of this file is revision 4 as written for 2.7.0. Where it disagrees with `addon/DecadesMarket/`, the code wins. Behavior after 2.7.0 is in that folder's README (2.8.0 through 2.14.0).
 
 
 For whoever implements this inside Decades: the `DecadesGuildOps` addon, the desktop app
@@ -238,12 +238,14 @@ that key. Watch alerts, shopping lists, movers and posting advice still use one 
 itemID. A row whose link has not loaded yet counts toward the item and toward no version
 (the scan summary reports how many).
 
-**Buying (2.6.0).** Every tool that recommends a purchase hands the Buy panel a basket:
-Sniper (units and "buy up to"), Resets (the clear-to depth), Shopping lists (want and
+**Buying (2.6.0, resets bulk buy 2.14.0).** Every tool that recommends a purchase hands the Buy panel a basket:
+Sniper (units and "buy up to"), Resets (one price level, or everything up through a clear-to depth), Shopping lists (want and
 cap), Craft profit and Craft to vendor (a recipe and a number of *packs*, one pack being
 one craft's materials), the item card, and Alt-click on any item row. Nothing is bought
 from the scan: it has no auction IDs and is minutes old. Each line is searched live and
-only listings at or under its cap, and never the player's own, are bought. Commodities
+only listings at or under its cap, and never the player's own, are bought. A reset **Only**
+line also sets a floor at that same price, so cheaper listings are not taken; if the house
+would fill the commodity quote from cheaper listings, the quote is let go. Commodities
 take two clicks (ask the price, then confirm); items take one auction per click. The
 rules are in 2a; the cap arithmetic is in `CALCULATIONS.md` section 27.
 
