@@ -1,9 +1,9 @@
 local ADDON, ns = ... -- luacheck: ignore ADDON
 
--- UIResets.lua -- the Resets page: every candidate Tools.Reset finds, none hidden, ranked so that rows backed by
--- evidence lead (Tools.ResetSort "evidence"); rows without evidence are visibly distinct (dimmed, under their own
--- heading, an UNPROVEN mark). Choosing a row opens the full picture: every clear-to depth with its numbers, the risk in
--- words, the stress case and the break-even share, and a "watch this reset" action.
+-- UIResets.lua -- the Resets page. Tools.Reset still returns every candidate. The page opens on Moving,
+-- which drops items with no measured sales (and weak evidence under one a day). Any evidence shows them again,
+-- dimmed, under an UNPROVEN heading. Gear, Consumables and Materials are separate tabs. Choosing a row opens
+-- every clear-to depth, the risk in words, the stress case, and watch / buy.
 
 local UI = ns.UI
 if type(UI) ~= "table" or type(UI.TK) ~= "table" then return end
@@ -23,23 +23,79 @@ local TIER_LABEL = {
 	[1] = "UNPROVEN  -  no measured sales: the sell share is an assumption of the view",
 }
 local MODES = { { "conservative", "Conservative", 96 }, { "standard", "Standard", 80 }, { "aggressive", "Aggressive", 90 } }
-local SORTS = {
-	{ "evidence", "Evidence first", 100 }, { "expected", "Expected profit", 106 }, { "full", "Profit if all sells", 124 },
-	{ "roi", "Return on gold", 104 }, { "risk", "Lowest risk", 90 },
+local SCOPES = {
+	{ "all", "All", 44 }, { "gear", "Gear", 52 }, { "consumables", "Consumables", 108 }, { "materials", "Materials", 84 },
 }
+local DEMANDS = { { "moving", "Moving", 72 }, { "any", "Any evidence", 110 } }
+local SORTS = {
+	{ "evidence", "Evidence first", 100 }, { "volume", "Volume", 70 }, { "expected", "Expected profit", 106 },
+	{ "full", "Profit if all sells", 124 }, { "roi", "Return on gold", 104 }, { "risk", "Lowest risk", 90 },
+	{ "level", "Item level", 84 },
+}
+local SORT_FOR = {
+	all = { "evidence", "volume", "expected", "full", "roi", "risk" },
+	gear = { "volume", "expected", "roi", "level", "risk" },
+	consumables = { "volume", "expected", "roi", "risk" },
+	materials = { "volume", "expected", "roi", "risk" },
+}
+local SORT_DEFAULT = { all = "evidence", gear = "volume", consumables = "volume", materials = "volume" }
+local MATERIAL = { herbs = true, ore = true, cloth = true, leather = true, enchanting = true, gems = true, tradeother = true }
 
 local LAYOUT = {
 	cols = {
-		{ right = 480, w = 36, head = "UNITS", help = "reset:col:plan" },
-		{ right = 410, w = 66, head = "COST", help = "reset:col:plan" },
-		{ right = 340, w = 66, head = "RE-LIST AT", help = "reset:col:plan" },
-		{ right = 260, w = 76, head = "IF ALL SELLS", help = "reset:col:full" },
-		{ right = 180, w = 76, head = "EXPECTED", help = "reset:col:expected" },
-		{ right = 132, w = 44, head = "RETURN", help = "reset:col:roi" },
-		{ right = 66, w = 62, head = "EVIDENCE", help = "reset:col:evidence", align = "LEFT" },
+		{ right = 520, w = 34, head = "UNITS", help = "reset:col:plan" },
+		{ right = 456, w = 58, head = "COST", help = "reset:col:plan" },
+		{ right = 390, w = 60, head = "RE-LIST AT", help = "reset:col:plan" },
+		{ right = 316, w = 68, head = "IF ALL SELLS", help = "reset:col:full" },
+		{ right = 242, w = 68, head = "EXPECTED", help = "reset:col:expected" },
+		{ right = 190, w = 46, head = "RETURN", help = "reset:col:roi" },
+		{ right = 124, w = 60, head = "EVIDENCE", help = "reset:col:evidence", align = "LEFT" },
+		{ right = 66, w = 52, head = "VOL", help = "reset:col:vol" },
 	},
 	chip = { right = 4, w = 58, head = "RISK", help = "reset:col:risk" },
 }
+
+local function scopeOf(id)
+	local k = ns.Data and ns.Data.ItemCategory and ns.Data.ItemCategory(id)
+	if k == "gear" then return "gear" end
+	if k == "consumables" or k == "cooking" then return "consumables" end
+	if MATERIAL[k] then return "materials" end
+	return "other"
+end
+
+local function perDayOf(id)
+	local v = ns.Data and ns.Data.Volume and ns.Data.Volume(id)
+	local n = type(v) == "table" and tonumber(v.perDay) or nil
+	if n and n > 0 then return n end
+	return nil
+end
+
+local function moving(row)
+	local g = row.evidence and row.evidence.grade or "none"
+	if g == "none" then return false end
+	if g == "low" then
+		local n = perDayOf(row.id)
+		return n ~= nil and n >= 1
+	end
+	return true
+end
+
+local function keepRow(row, scope, demand)
+	if scope ~= "all" and scopeOf(row.id) ~= scope then return false end
+	if demand == "moving" and not moving(row) then return false end
+	return true
+end
+
+local function viewOf(st)
+	local scope = st.scope or "all"
+	if not SORT_FOR[scope] then scope = "all" end
+	local demand = st.demand == "any" and "any" or "moving"
+	local sortKey = st.sort or "evidence"
+	local allowed = false
+	for _, k in ipairs(SORT_FOR[scope]) do if k == sortKey then allowed = true end end
+	if not allowed then sortKey = SORT_DEFAULT[scope] end
+	return scope, demand, sortKey
+end
 
 local function chosen(P, row)
 	local lv = P.depth[row.id]
@@ -50,7 +106,29 @@ local function chosen(P, row)
 end
 
 local function buildItems(rows, key)
-	local sorted = TK.call("ResetSort", rows, key) or rows
+	local sorted
+	if key == "volume" or key == "level" then
+		sorted = {}
+		for i, r in ipairs(rows) do sorted[i] = r end
+		table.sort(sorted, function(a, b)
+			local av, bv
+			if key == "volume" then
+				av, bv = perDayOf(a.id) or -1, perDayOf(b.id) or -1
+			else
+				local fa = ns.Data and ns.Data.ItemFace and ns.Data.ItemFace(a.id, true)
+				local fb = ns.Data and ns.Data.ItemFace and ns.Data.ItemFace(b.id, true)
+				av = tonumber(fa and fa.ilvl) or -1
+				bv = tonumber(fb and fb.ilvl) or -1
+			end
+			if av ~= bv then return av > bv end
+			local ae = a.best and a.best.profitExpected or 0
+			local be = b.best and b.best.profitExpected or 0
+			if ae ~= be then return ae > be end
+			return a.id < b.id
+		end)
+	else
+		sorted = TK.call("ResetSort", rows, key) or rows
+	end
 	if key ~= "evidence" then return sorted end
 	local counts = { 0, 0, 0 }
 	for _, r in ipairs(sorted) do counts[r.rank.tier] = counts[r.rank.tier] + 1 end
@@ -281,27 +359,52 @@ local function buildReset(page)
 		UI.Refresh(true)
 	end, true, "reset:live")
 	P.live:SetPoint("TOPRIGHT", L, "TOPRIGHT", 0, -32)
-	TK.label(L, "SORT", 0, 66)
+	TK.label(L, "KIND", 0, 66)
+	P.scopes = {}
+	x = 40
+	for _, s in ipairs(SCOPES) do
+		local key = s[1]
+		local b = button(L, s[2], s[3], 22, function()
+			st.scope = key
+			UI.Refresh(true)
+		end, nil, "reset:scope_" .. key)
+		b:SetPoint("TOPLEFT", L, "TOPLEFT", x, -60)
+		P.scopes[key] = b
+		x = x + s[3] + 6
+	end
+	P.demands = {}
+	local dx = 736
+	for i = #DEMANDS, 1, -1 do
+		local d = DEMANDS[i]
+		dx = dx - d[3]
+		local key = d[1]
+		local b = button(L, d[2], d[3], 22, function()
+			st.demand = key
+			UI.Refresh(true)
+		end, nil, "reset:demand_" .. key)
+		b:SetPoint("TOPLEFT", L, "TOPLEFT", dx, -60)
+		P.demands[key] = b
+		dx = dx - 6
+	end
+	TK.label(L, "SORT", 0, 94)
 	P.sorts = {}
-	x = 34
 	for _, sdef in ipairs(SORTS) do
 		local key = sdef[1]
 		local b = button(L, sdef[2], sdef[3], 22, function()
 			st.sort = key
 			UI.Refresh(true)
 		end, nil, "reset:sort_" .. key)
-		b:SetPoint("TOPLEFT", L, "TOPLEFT", x, -60)
+		b:SetPoint("TOPLEFT", L, "TOPLEFT", 34, -88)
 		P.sorts[key] = b
-		x = x + sdef[3] + 5
 	end
-	P.list = newList(L, 736, 288, 22, {
+	P.list = newList(L, 736, 258, 22, {
 		fill = function(row, it)
 			row:SetAlpha(1)
 			if it.header then
 				row.id = nil
 				row.icon:Hide()
 				row.name:SetText(paint(it.tier == 1 and K.dim or K.gold, it.label) .. paint(K.dim, "   " .. commas(it.count)))
-				for k = 1, 7 do row.c[k]:SetText("") end
+				for k = 1, 8 do row.c[k]:SetText("") end
 				row.chip:Hide()
 				row.tint = { 1, 1, 1, 0.06 }
 				return
@@ -324,6 +427,8 @@ local function buildReset(page)
 			row.c[5]:SetText(TK.signed(c.profitExpected))
 			row.c[6]:SetText(TK.pct(c.roi))
 			row.c[7]:SetText(paint(EVID_COL[it.rank.evidence], it.rank.evidence))
+			local vol = ns.Data and ns.Data.FormatPerDay and ns.Data.FormatPerDay(perDayOf(it.id))
+			row.c[8]:SetText(vol and paint(K.text, vol) or paint(K.dim, "-"))
 			local g = c.risk.grade
 			row.chip:Set(string.upper(g), RISK_COL[g] or K.muted)
 		end,
@@ -343,7 +448,7 @@ local function buildReset(page)
 			end
 		end,
 	})
-	P.list.frame:SetPoint("TOPLEFT", L, "TOPLEFT", 0, -100)
+	P.list.frame:SetPoint("TOPLEFT", L, "TOPLEFT", 0, -124)
 	P.list:SetLayout(LAYOUT)
 	P.foot = TK.footer(L, 390, 24)
 	P.f1 = fs(P.foot, 10, K.text, "LEFT")
@@ -392,7 +497,8 @@ local function paintDetail(P, row, res, mode)
 	D.sum:SetText(format("Book: %s units in %s auctions; cheapest %s, market price %s. %s recorded day%s; new supply %s. Sell-through: %s (%d scan pair%s over about %d hours).",
 		commas(b.units), commas(b.auctions), Kit.money(b.cheapest), b.market and Kit.money(b.market) or "unknown", h.days, h.days == 1 and "" or "s",
 		h.supplyKnown and format("about %s units a day", commas(floor((h.supplyPerDay or 0) + 0.5))) or "not known",
-		row.evidence.grade == "none" and "none" or row.evidence.grade, row.evidence.pairs, row.evidence.pairs == 1 and "" or "s", floor(row.evidence.hours + 0.5)))
+		row.evidence.grade == "none" and "none" or row.evidence.grade, row.evidence.pairs, row.evidence.pairs == 1 and "" or "s", floor(row.evidence.hours + 0.5))
+		.. " Volume: " .. ((ns.Data and ns.Data.FormatPerDay and ns.Data.FormatPerDay(perDayOf(row.id))) or "none") .. ".")
 	-- the ladder
 	for i = 1, LADDER_ROWS do
 		local r, lv = D.rows[i], row.levels[i]
@@ -454,9 +560,24 @@ local function paintReset()
 	local P = UI.PageOf("reset")
 	local st = TK.uiState("reset")
 	local res, mode = results(P, st)
-	local sortKey = st.sort or "evidence"
+	local scope, demand, sortKey = viewOf(st)
 	for _, m in ipairs(MODES) do P.modes[m[1]]:SetActive(m[1] == mode) end
-	for _, sdef in ipairs(SORTS) do P.sorts[sdef[1]]:SetActive(sdef[1] == sortKey) end
+	for _, s in ipairs(SCOPES) do P.scopes[s[1]]:SetActive(s[1] == scope) end
+	for _, d in ipairs(DEMANDS) do P.demands[d[1]]:SetActive(d[1] == demand) end
+	local allow, sx = {}, 34
+	for _, k in ipairs(SORT_FOR[scope]) do allow[k] = true end
+	for _, sdef in ipairs(SORTS) do
+		local b = P.sorts[sdef[1]]
+		if allow[sdef[1]] then
+			b:ClearAllPoints()
+			b:SetPoint("TOPLEFT", P.L, "TOPLEFT", sx, -88)
+			b:Show()
+			b:SetActive(sdef[1] == sortKey)
+			sx = sx + sdef[3] + 5
+		else
+			b:Hide()
+		end
+	end
 	P.eBudget:Sync(st.budget and TK.plainMoney(st.budget) or "")
 	local live = TK.call("ResetLiveState")
 	if P.live then
@@ -471,12 +592,16 @@ local function paintReset()
 	end
 	local ok = type(res) == "table" and res.ok
 	local rows = ok and res.rows or {}
+	local viewKey = sortKey .. "|" .. scope .. "|" .. demand
 	-- the list, in the chosen order (cached for one result and one order)
 	if ok then
-		if not P.cache or P.cache.res ~= res or P.cache.key ~= sortKey then
-			local byId = {}
-			for _, r in ipairs(rows) do byId[r.id] = r end
-			P.cache = { res = res, key = sortKey, items = buildItems(rows, sortKey), byId = byId }
+		if not P.cache or P.cache.res ~= res or P.cache.key ~= viewKey then
+			local shown, byId = {}, {}
+			for _, r in ipairs(rows) do
+				byId[r.id] = r
+				if keepRow(r, scope, demand) then shown[#shown + 1] = r end
+			end
+			P.cache = { res = res, key = viewKey, items = buildItems(shown, sortKey), byId = byId, shown = #shown }
 		end
 	else
 		P.cache = nil
@@ -491,8 +616,10 @@ local function paintReset()
 	else
 		P.D:Hide()
 		P.L:Show()
-		if ok and #rows > 0 then
+		if ok and P.cache and #P.cache.items > 0 then
 			P.list:SetEmpty("", "")
+		elseif ok and #rows > 0 then
+			P.list:SetEmpty("Nothing in this tab", "Moving hides items with no measured sales, and weak evidence under one a day. Any evidence shows them. Another tab may hold the rest.")
 		else
 			local title, sentence = TK.emptyText("reset", res)
 			if ok and mode ~= "aggressive" then
@@ -506,9 +633,10 @@ local function paintReset()
 	if ok then
 		local n = { 0, 0, 0 }
 		for _, r in ipairs(rows) do n[r.rank.tier] = n[r.rank.tier] + 1 end
-		P.head.status:SetText(format("%s view, %s candidate%s, scan %s old", mode, commas(#rows), #rows == 1 and "" or "s", TK.ageH(res.scanAgeH)))
-		P.f1:SetText(format("%s candidates, none hidden: %s backed, %s partly backed, %s unproven. %s thin books examined; %s had no workable depth, %s fit only another view, %s over budget.",
-			commas(#rows), commas(n[3]), commas(n[2]), commas(n[1]), commas(res.examined), commas(res.skipped.noCandidate), commas(res.skipped.mode), commas(res.skipped.overBudget)))
+		local shown = P.cache and P.cache.shown or 0
+		P.head.status:SetText(format("%s view, %s of %s shown, scan %s old", mode, commas(shown), commas(#rows), TK.ageH(res.scanAgeH)))
+		P.f1:SetText(format("%s of %s shown on %s. Before the filter: %s backed, %s partly backed, %s unproven. %s thin books examined; %s had no workable depth, %s fit only another view, %s over budget.",
+			commas(shown), commas(#rows), scope, commas(n[3]), commas(n[2]), commas(n[1]), commas(res.examined), commas(res.skipped.noCandidate), commas(res.skipped.mode), commas(res.skipped.overBudget)))
 	else
 		P.head.status:SetText(type(res) == "table" and res.reason and paint(K.gold, res.reason) or "")
 		P.f1:SetText(paint(K.muted, "No candidates to count."))

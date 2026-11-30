@@ -3,7 +3,7 @@
 local ADDON, ns = ...
 ns = ns or {}
 
-ns.VERSION = "2.21.1"
+ns.VERSION = "2.22.0"
 ns.ADDON = ADDON or "DecadesMarket"
 
 local PREFIX = "|cff33ff99Decades Market|r "

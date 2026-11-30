@@ -573,6 +573,38 @@ function Data.SellRate(id)
   return out
 end
 
+-- Units a day. Scan sell-through when it measured any, otherwise Decades' price-file figure.
+-- { perDay = number|nil, source = "scan"|"decades"|nil, grade = sell-through grade or nil }
+function Data.Volume(id)
+  local sr = Data.SellRate(id)
+  local perDay, source
+  if sr and sr.buckets then
+    local rate = 0
+    for _, b in ipairs(sr.buckets) do
+      if b.rate and b.rate > 0 then rate = rate + b.rate end
+    end
+    if rate > 0 then perDay, source = rate * 24, "scan" end
+  end
+  if not perDay and ns.Bridge and ns.Bridge.SoldPerDay then
+    local sp = ns.Bridge.SoldPerDay(id)
+    if sp and sp > 0 then perDay, source = sp, "decades" end
+  end
+  return { perDay = perDay, source = source, grade = sr and sr.grade or nil }
+end
+
+function Data.FormatPerDay(n)
+  n = tonumber(n)
+  if not n or n <= 0 then return nil end
+  if n >= 10 then return string.format("%d/d", math.floor(n + 0.5)) end
+  if n >= 1 then return string.format("%.1f/d", n) end
+  return string.format("%.2f/d", n)
+end
+
+function Data.VolumeText(id)
+  local v = Data.Volume(id)
+  return Data.FormatPerDay(v.perDay), v
+end
+
 -- TimeToSell(id, price) -> hours, grade, info   (hours is nil when the evidence is not enough)
 --   hours = max(1, units listed at or below price) / (sum of the rates of the premium
 --   buckets up to price's bucket). `price` is measured against the cheapest listing of

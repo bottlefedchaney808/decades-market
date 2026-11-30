@@ -429,6 +429,10 @@ function M.tools()
     check(has(out, "because:"), "risk reasons printed")
     -- evidence leads: a backed clear stays ahead of an unproven one, whatever the raw profit says
     eq(by[9001].rank.evidence, "backed", "9001 is backed by sell-through")
+    local vol = ns.Data.Volume(9001)
+    check(vol and vol.source == "scan" and math.abs(vol.perDay - 9) < 0.01, "9001 sells about 9 a day, got " .. tostring(vol and vol.perDay))
+    eq(ns.Data.VolumeText(9001), "9.0/d")
+    eq(ns.Data.Volume(9003).perDay, nil, "no measured sales is not a volume")
     eq(by[9003].rank.evidence, "unproven", "9003 has no measured sales")
     local function order(key)
       local ids = {}
@@ -498,6 +502,9 @@ function M.tools()
     check(free.ok, free.reason or "9001 can be posted")
 
     T.Setting("resetMode", "aggressive")
+    H.item_class = H.item_class or {}
+    H.item_class[9001] = { 4, 0 }
+    H.item_class[9003] = { 0, 0 }
     local pages = { "pulse", "sniper", "reset", "invest", "flips", "lists", "sell", "bags", "auctions", "craft", "portfolio", "books", "watch", "movers", "settings" }
     for _, key in ipairs(pages) do
       local mark = #H.chat
@@ -525,10 +532,33 @@ function M.tools()
       check(has(bags, bit), "bags page shows " .. bit)
     end
     UI.Show("reset"); H.advance(0.2)
+    local moving = texts()
+    check(not string.find(moving, "UNPROVEN", 1, true), "moving drops items with no measured sales: " .. moving:sub(1, 400))
+    check(has(moving, "VOL") and has(moving, "/d"), "reset rows show units a day: " .. moving:sub(1, 400))
+    local function clickHelp(ref)
+      for _, w in ipairs(H.widgets) do
+        if w.__.type == "Button" and w:IsVisible() and w.helpRef == ref then w:Click(); return true end
+      end
+    end
+    check(clickHelp("reset:scope_materials"), "materials tab")
+    H.advance(0.2)
+    local function rowVisible(id)
+      for _, w in ipairs(H.widgets) do
+        if w.id == id and w.__.type == "Button" and w:IsVisible() then return true end
+      end
+    end
+    check(not rowVisible(9001), "armor stays off the materials tab")
+    check(clickHelp("reset:scope_gear"), "gear tab")
+    H.advance(0.2)
+    check(rowVisible(9001), "9001 is gear")
+    check(has(texts(), "Item level"), "gear has an item-level sort")
+    check(clickHelp("reset:scope_all"), "all tab")
+    check(clickHelp("reset:demand_any"), "any evidence")
+    H.advance(0.2)
     local rt = texts()
     local backedAt = string.find(rt, "EVIDENCE-BACKED", 1, true)
     local unprovenAt = string.find(rt, "UNPROVEN", 1, true)
-    check(backedAt and unprovenAt and backedAt < unprovenAt, "the reset list leads with evidence: " .. rt:sub(1, 500))
+    check(backedAt and unprovenAt and backedAt < unprovenAt, "any evidence leads with evidence: " .. rt:sub(1, 500))
     local row
     for _, w in ipairs(H.widgets) do
       if w.id == 9001 and w.__.type == "Button" and w.name and w:IsVisible() then row = w end

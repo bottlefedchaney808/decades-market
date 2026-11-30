@@ -1089,7 +1089,7 @@ local function paintRowBg(row, list)
 end
 
 local RANGE_W = 44 -- compact range bar in rows
-local NCOL = 7     -- text columns a row can carry
+local NCOL = 8     -- text columns a row can carry
 
 local function applyLayout(row, lay)
 	row.layout = lay

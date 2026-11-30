@@ -260,7 +260,7 @@ local SNIPE_LAYOUT = {
 		{ right = 384, w = 82, head = "COST", help = "sniper:col:cost" },
 		{ right = 298, w = 82, head = "PROFIT", help = "sniper:col:profit" },
 		{ right = 250, w = 44, head = "RETURN", help = "sniper:col:roi" },
-		{ right = 176, w = 70, head = "SELLS", help = "sniper:col:sells", align = "LEFT" },
+		{ right = 176, w = 70, head = "VOL", help = "sniper:col:sells", align = "LEFT" },
 		{ right = 102, w = 70, head = "FLAGS", help = "sniper:col:flags", align = "LEFT" },
 	},
 	chip = { right = 44, w = 54, head = "BASIS", help = "sniper:col:basis" },
@@ -349,15 +349,13 @@ local function buildSniper(page)
 			row.c[3]:SetText(TK.short(r.cost))
 			row.c[4]:SetText(TK.signed(r.profit))
 			row.c[5]:SetText(TK.pct(r.roi))
-			local sells
-			if r.exit == "vendor" then
-				sells = paint(K.blue, "vendor")
-			elseif r.sellHours then
-				sells = paint(r.slow and K.gold or K.text, TK.eta(r.sellHours)) .. paint(K.dim, " " .. tostring(r.sellGrade or ""))
+			local vol
+			if ns.Data and ns.Data.VolumeText then vol = ns.Data.VolumeText(r.id) end
+			if r.exit == "vendor" and not vol then
+				row.c[6]:SetText(paint(K.blue, "vendor"))
 			else
-				sells = paint(K.dim, "no data")
+				row.c[6]:SetText(vol and paint(K.text, vol) or paint(K.dim, "-"))
 			end
-			row.c[6]:SetText(sells)
 			local fl = {}
 			if r.live then fl[#fl + 1] = paint(K.green, "LIVE " .. liveAge(r)) end
 			if r.refClamped then fl[#fl + 1] = paint(K.gold, "capped") end

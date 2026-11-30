@@ -16,10 +16,11 @@ local VERDICT_WORD = { organic = "DEMAND", unproven = "UNPROVEN", pump = "PUMP",
 
 local LAYOUT = {
 	cols = {
-		{ right = 430, w = 150, head = "BUY", help = "invest:col:buy" },
-		{ right = 300, w = 90, head = "TARGET", help = "invest:col:target" },
-		{ right = 200, w = 80, head = "GAIN", help = "invest:col:gain" },
-		{ right = 110, w = 70, head = "WHEN", help = "invest:col:when" },
+		{ right = 468, w = 140, head = "BUY", help = "invest:col:buy" },
+		{ right = 348, w = 80, head = "TARGET", help = "invest:col:target" },
+		{ right = 258, w = 70, head = "GAIN", help = "invest:col:gain" },
+		{ right = 178, w = 64, head = "WHEN", help = "invest:col:when" },
+		{ right = 110, w = 54, head = "VOL", help = "invest:col:vol" },
 	},
 	chip = { right = 4, w = 84, head = "READ", help = "invest:col:sure" },
 }
@@ -91,7 +92,7 @@ local function buildInvest(page)
 				row.id = nil
 				row.icon:Hide()
 				row.name:SetText(paint(K.red, it.label))
-				for k = 1, 4 do row.c[k]:SetText("") end
+				for k = 1, 5 do row.c[k]:SetText("") end
 				row.chip:Hide()
 				row.tint = { 0.6, 0.2, 0.2, 0.08 }
 				return
@@ -109,6 +110,9 @@ local function buildInvest(page)
 			row.c[2]:SetText(TK.short(it.target))
 			row.c[3]:SetText(it.worth and TK.signed(it.gain) or paint(K.dim, "-"))
 			row.c[4]:SetText(paint(K.muted, it.timeline == "none" and "" or it.timeline))
+			local vol = ns.Data and ns.Data.FormatPerDay and ns.Data.FormatPerDay(it.perDay)
+			if not vol and ns.Data and ns.Data.VolumeText then vol = ns.Data.VolumeText(it.id) end
+			row.c[5]:SetText(vol and paint(K.text, vol) or paint(K.dim, "-"))
 			row.chip:Set(VERDICT_WORD[it.verdict] or "?", bad and K.red or (CONF_COL[it.conf] or K.muted))
 		end,
 		buyOf = function(it)

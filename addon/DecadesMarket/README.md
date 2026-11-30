@@ -1,4 +1,4 @@
-# Decades Market 2.21.1
+# Decades Market 2.22.0
 
 This folder is the live addon in `bottlefedchaney808/decades-market`. Commits before the 2.13.0 publish were handoff markdown through 2.7.0. `backups/game-20261127-2.12.4` is the newest full addon copy before 2.13.0. SavedVariables and `out/wow_market.db` are not in git.
 
@@ -138,6 +138,12 @@ A page for what is rising and worth sitting on. It is our own reading of the gui
 - A buy needs the rise (about 8%) and more than one sign that buyers want it: several up steps, the rise holding across windows, measured sales, or listings thinning. The line says how many to buy and the highest price.
 - **A leap, a one-seller wall, or a spike into growing supply is not a buy.** Show setups lists those as don't buy.
 - **Buy** opens the Buy panel. Gold, the cap, your own listings, item versions and Confirm are unchanged. **Watch** alerts at the buy price and at the target.
+
+## Volume, and reset tabs (2.22.0)
+
+Resets, Invest and Sniper each show units a day. The figure is how many your scans saw sell, across the price buckets, times 24. When your scans have not measured a sale, it is Decades' price-file units a day. A dash means neither has a number.
+
+Resets opens on **Moving**. Items with no measured sales drop out, and so does weak evidence under one a day. **Any evidence** shows the full view again, including the unproven rows. **Gear**, **Consumables** and **Materials** are separate tabs. Gear sorts by volume, expected profit, return, item level or risk. Consumables and materials sort by volume, expected profit, return or risk. All keeps the evidence sort and adds volume. Buy, post and cancel checks are unchanged.
 
 ## Scan save, posts, owned auctions, craft board (2.21.1)
 
