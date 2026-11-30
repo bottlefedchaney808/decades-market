@@ -412,6 +412,11 @@ Tools.HELP = {
         text = "Cancels this one auction. The deposit is not returned, and the client may also charge a cancel fee. The items come back by mail, not into your bags. The first click states the cost; the second click cancels. One cancel per click.",
         unavailable = Why("ahclosed", "scanning", "posting", "throttled", "foreign", "buying", "noapi", "noowned", "notloaded", "noauction", "sold", "nomoney", "confirm", "cancelerror"),
       },
+      cancelall = {
+        title = "Cancel all undercut",
+        text = "Cancels every auction of yours that is no longer the cheapest. Each one still goes through the cancel check: the house must be open, the auction loaded, and the fee affordable. The first click states how many and what the fees add up to. The second click sends them one at a time. Auctions that are still the cheapest are left listed.",
+        unavailable = Why("ahclosed", "scanning", "posting", "throttled", "foreign", "buying", "noapi", "noowned", "notloaded", "nomoney", "confirm", "cancelerror", "noscan"),
+      },
       repost = {
         title = "Repost this item",
         text = "Opens the Post page on this item, with its suggested price and the reasons. If none of it is in your bags (a cancelled auction comes back by mail) the page says so and waits: collect the mail and the Post button switches on. Nothing is posted or cancelled by this button.",
@@ -524,6 +529,10 @@ Tools.HELP = {
         title = "Watch this reset",
         text = "Adds the item to your watchlist with an alert just under the planned re-list price, so you hear when someone undercuts the new floor. It replaces an existing 'below' alert on that item.",
         unavailable = Why("nowatch"),
+      },
+      live = {
+        title = "Live",
+        text = "Watches the auction house while it is open, the same way Live Sniper does, but only for a market you just reset. After you buy through a reset and post the stock, a cheaper listing is said once in chat, with a sound. It never buys and never posts. It waits while a scan, a post, a cancel, a purchase, or Live Sniper is using the house.",
       },
     },
     columns = {
@@ -653,7 +662,7 @@ Tools.HELP = {
 -- ---------------------------------------------------------------- saved state
 local DEFAULTS = {
   version = 1,
-  settings = { resetMode = "standard", undercutAlerts = true, listAlerts = true, auctionNotices = false, liveSniper = false },
+  settings = { resetMode = "standard", undercutAlerts = true, listAlerts = true, auctionNotices = false, liveSniper = false, liveReset = false },
   lists = {},          -- [name] = { created =, items = { { id =, qty =, max = } } }
   sellers = {},        -- [realm][idString] = remembered seller lookup (ToolsSellers.lua)
   owned = { t = 0, list = {} }, -- last trusted read of the player's auctions: { a=auctionID, i=itemID, q=qty, u=unit, s=sold, tl=seconds }
@@ -662,6 +671,8 @@ local DEFAULTS = {
   undercutSeen = {},   -- [realm][auctionID] = cheapest other price we already told the player about
   listSeen = {},       -- [realm][listName] = signature of the last announced "buy now" state
   resetWatch = {},     -- [itemID] = { price =, t = }
+  resetArmed = {},     -- [realm][itemID] = when a reset buy finished, waiting for the re-list
+  resetPosts = {},     -- [realm][itemID] = { unit, qty, at, seen } the post a reset is defending
   postLog = {},        -- [realm] = array of posts made through the Post page (ToolsPost.lua)
   cancelLog = {},      -- [realm] = array of cancels made from My auctions (ToolsPost.lua)
   buyLog = {},         -- [realm] = array of purchases made through the Buy panel (ToolsBuy.lua)

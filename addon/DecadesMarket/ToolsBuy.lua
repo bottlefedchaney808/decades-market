@@ -626,6 +626,7 @@ local function Done(success, why)
       end
     end
     ns.Print(string.format("Bought %d x %s for %s. It arrives in your mailbox.", f.qty, f.nm or (l and LineName(l)) or I.Name(f.id), I.Money(cost)))
+    if basket and basket.source == "reset" and f.id and Tools.ResetLiveNoteBuy then Tools.ResetLiveNoteBuy(f.id) end
     Trace("bought", f.id .. " x" .. f.qty, cost)
     if basket and l and Need(l) == 0 then basket.cur = FirstOpen(1) or basket.cur end
   else

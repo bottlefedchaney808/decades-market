@@ -260,7 +260,14 @@ local function buildReset(page)
 	P.eBudget = TK.field(L, "BUDGET PER ITEM", 300, 20, 130, "all your gold", "reset:budget", commitBudget)
 	P.budgetNote = fs(L, 10, K.muted, "LEFT")
 	P.budgetNote:SetPoint("TOPLEFT", L, "TOPLEFT", 440, -36)
-	P.budgetNote:SetWidth(296)
+	P.budgetNote:SetWidth(170)
+	P.live = button(L, "Live: off", 110, 22, function()
+		local s = TK.call("ResetLiveState")
+		local r = TK.call("ResetLiveSet", not (type(s) == "table" and s.on))
+		if type(r) == "table" and r.ok == false then ns.Print(r.reason or "") end
+		UI.Refresh(true)
+	end, true, "reset:live")
+	P.live:SetPoint("TOPRIGHT", L, "TOPRIGHT", 0, -32)
 	TK.label(L, "SORT", 0, 66)
 	P.sorts = {}
 	x = 34
@@ -428,6 +435,12 @@ local function paintReset()
 	for _, m in ipairs(MODES) do P.modes[m[1]]:SetActive(m[1] == mode) end
 	for _, sdef in ipairs(SORTS) do P.sorts[sdef[1]]:SetActive(sdef[1] == sortKey) end
 	P.eBudget:Sync(st.budget and TK.plainMoney(st.budget) or "")
+	local live = TK.call("ResetLiveState")
+	if P.live then
+		local on = type(live) == "table" and live.on
+		P.live.label:SetText(on and "Live: on" or "Live: off")
+		P.live:SetActive(on and true or false)
+	end
 	if st.budget then
 		P.budgetNote:SetText("Depths costing more than this are marked over budget.")
 	else

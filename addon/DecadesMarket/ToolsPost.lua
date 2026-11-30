@@ -415,7 +415,7 @@ function Tools.PostNow(id, opts)
   local ok, ret
   -- an item posted with quantity > 1 becomes that many auctions, created one at a time (a multisell)
   local expected = info.commodity and 1 or c.qty
-  BeginSell({ id = c.id, qty = c.qty, expected = expected, bagsBefore = info.inBags, bagsLow = info.inBags })
+  BeginSell({ id = c.id, qty = c.qty, price = c.price, expected = expected, bagsBefore = info.inBags, bagsLow = info.inBags })
   posting, warnedDuring = true, false
   local link
   pcall(function()
@@ -467,6 +467,7 @@ function Tools.PostNow(id, opts)
                         mk = book and book.market or nil, ch = book and book.cheapest or nil, dep = c.deposit }
     while #logT > K.POST_LOG_MAX do table.remove(logT, 1) end
   end
+  if Tools.ResetLiveNotePost then Tools.ResetLiveNotePost(c.id, c.price, c.qty) end
   ns.Print(string.format("Post sent: %d x %s at %s each for %s (%s after the cut if it all sells%s).", c.qty, I.Name(c.id), I.Money(c.price), c.durationLabel,
     I.Money(c.net), c.deposit and (", deposit " .. I.Money(c.deposit)) or ""))
   if c.multisell then
@@ -597,6 +598,78 @@ function Tools.CancelNow(auctionID, opts)
   return c
 end
 
+-- Tools.CancelUndercut(opts) -> cancel every undercut auction, through CancelCheck.
+--   The first click (no opts.confirmed) states how many and what the fees add up to, and sends nothing.
+--   The second click sends them one at a time. Each send still runs CancelCheck. A hard refusal stops the rest.
+local cancelAllGen = 0
+function Tools.CancelUndercut(opts)
+  opts = opts or {}
+  local u = Tools.Undercuts()
+  if type(u) ~= "table" or not u.ok then return u end
+  local ids = {}
+  for _, x in ipairs(u.rows or {}) do
+    if x.state == "undercut" and x.auctionID then ids[#ids + 1] = x.auctionID end
+  end
+  if #ids == 0 then
+    return { ok = true, count = 0, note = u.note or "None of your auctions is undercut." }
+  end
+  if not opts.confirmed then
+    local n, cost, fail = 0, 0, nil
+    for _, id in ipairs(ids) do
+      local c = Tools.CancelCheck(id)
+      if c.ok and c.confirm then
+        n = n + 1
+        cost = cost + (c.cost or 0)
+      else
+        fail = c
+        break
+      end
+    end
+    if fail then return fail end
+    local sentence
+    if cost > 0 then
+      sentence = string.format("Cancel %d undercut auction%s. The fees add up to %s. The deposits are not returned, and the items come back by mail. Click again to cancel them.",
+        n, n == 1 and "" or "s", I.Money(cost))
+    else
+      sentence = string.format("Cancel %d undercut auction%s. The deposits are not returned, and the items come back by mail. Click again to cancel them.",
+        n, n == 1 and "" or "s")
+    end
+    local f = I.Fail("confirm")
+    f.reason, f.confirm, f.count, f.cost = sentence, sentence, n, cost
+    return f
+  end
+  local first = Tools.CancelNow(ids[1], { confirmed = true })
+  if not first.ok then return first end
+  cancelAllGen = cancelAllGen + 1
+  local gen, i, sent = cancelAllGen, 2, 1
+  local function step(tries)
+    if gen ~= cancelAllGen then return end
+    if i > #ids then
+      if sent > 1 then
+        ns.Print(string.format("Cancel all: %d undercut auctions sent. The items come back by mail.", sent))
+      end
+      I.Changed("cancel")
+      return
+    end
+    local c = Tools.CancelNow(ids[i], { confirmed = true })
+    if c.ok then
+      sent, i = sent + 1, i + 1
+      ns.After(0.35, function() step(0) end)
+      return
+    end
+    local k = c.reasonKey
+    if (k == "throttled" or k == "cancelling" or k == "posting" or k == "buying" or k == "scanning") and (tries or 0) < 8 then
+      ns.After(0.5, function() step((tries or 0) + 1) end)
+      return
+    end
+    cancelAllGen = cancelAllGen + 1
+    if c.reason then ns.Print("Cancel all stopped: " .. c.reason) end
+    I.Changed("cancel")
+  end
+  if #ids > 1 then ns.After(0.35, function() step(0) end) end
+  return { ok = true, started = #ids, sent = 1, auctionID = first.auctionID }
+end
+
 -- Tools.CancelLog(limit) -> the newest cancels made from My auctions, newest first
 function Tools.CancelLog(limit)
   local st = I.State()
@@ -627,6 +700,8 @@ ns.RegisterEvent("AUCTION_HOUSE_AUCTION_CREATED", function(_, auctionID)
   if sell then
     sell.created, sell.last, sell.warning = sell.created + 1, Now(), false
     Trace("created", auctionID, string.format("%d/%s", sell.created, tostring(sell.expected)))
+    -- a post the game's own dialog confirmed never reaches the log line above; the price was kept on sell
+    if sell.id and sell.price and Tools.ResetLiveNotePost then Tools.ResetLiveNotePost(sell.id, sell.price, sell.qty) end
     if sell.expected and sell.created >= sell.expected then EndSell("created") end
   end
   Tools.Invalidate()

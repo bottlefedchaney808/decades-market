@@ -3649,6 +3649,75 @@ function M.tools()
     rawset(G, "DecadesGuildOpsSettings", nil)
   end)
 
+  step("2.17.0 reset live watch and cancel all undercut", function()
+    local rec = ns.Store.Realm(true)
+    env.rec, env.items, env.today = rec, rec.items, ns.Data.ScanDay()
+    T.ResetLiveSet(false)
+    eq(T.ResetLiveNotePost(9301, 5000, 4), false, "a post with no reset buy is not watched")
+    eq(T.ResetLiveNoteBuy(9301), true)
+    local saved = ns.db.tools
+    local realm = ns.Util.RealmKey()
+    saved.resetArmed[realm][9401] = time() - 7 * 3600
+    eq(T.ResetLiveNotePost(9401, 100, 1), false, "a reset buy older than six hours is not watched")
+    eq(T.ResetLiveNotePost(9301, 5000, 4), true)
+    local s = T.ResetLiveState()
+    eq(s.posts, 1, "one defended post")
+    eq(s.armed, 0, "the buy is no longer waiting")
+    local mark = #H.chat
+    eq(T.ResetLiveConsider(9301, { { p = 4000, q = 2 } }), false, "off: no alert")
+    eq(chatSince(mark), "")
+    local on = T.ResetLiveSet(true)
+    eq(on.ok, true); eq(on.on, true); eq(T.Setting("liveReset"), true)
+    mark = #H.chat
+    eq(T.ResetLiveConsider(9301, { { p = 4000, q = 2, mine = false } }), true)
+    check(has(chatSince(mark), "Reset undercut"), chatSince(mark))
+    mark = #H.chat
+    eq(T.ResetLiveConsider(9301, { { p = 4000, q = 2 } }), false, "the same price is not said twice")
+    eq(chatSince(mark), "")
+    eq(T.ResetLiveConsider(9301, { { p = 1000, q = 1, mine = true }, { p = 5000, q = 1 } }), false, "our own listing and the posted price are not an undercut")
+    eq(T.ResetLiveConsider(9301, { { p = 3000, q = 1 } }), true, "a new cheaper price is said")
+    eq(T.ResetLiveSet(false).on, false)
+    eq(T.Setting("liveReset"), false)
+    eq(T.ResetLiveNotePost(9301, 4500, 4), true, "a later post of a defended item updates the floor")
+    T.ResetLiveSet(true)
+    eq(T.ResetLiveConsider(9301, { { p = 4400, q = 1 } }), true)
+    T.ResetLiveSet(false)
+
+    env.wipe()
+    rec = ns.Store.Realm(true)
+    env.rec, env.items, env.today = rec, rec.items, ns.Data.ScanDay()
+    H.ah.cancels = {}
+    H.ah.cancelRaise = nil
+    H.ah_cancel_info(false)
+    H.open_ah(); H.advance(0.5)
+    env.build(9301, { listings = 8, levels = { { 800, 4 }, { 1000, 5 } } })
+    env.build(9302, { listings = 8, levels = { { 700, 3 }, { 1000, 5 } } })
+    env.build(9303, { listings = 8, levels = { { 1000, 5 }, { 1100, 4 } } })
+    env.commit(0.5)
+    own_auctions({
+      { id = 9301, q = 2, unit = 1000, aid = 8801 },
+      { id = 9302, q = 1, unit = 1000, aid = 8802 },
+      { id = 9303, q = 1, unit = 1000, aid = 8803 },
+    })
+    T.Invalidate()
+    local u = T.Undercuts()
+    eq(#u.rows, 2, "two undercut, the one at the cheapest stays")
+    local r = T.CancelUndercut()
+    eq(r.ok, false); eq(r.reasonKey, "confirm"); reasons_ok(ns, r)
+    check(has(r.reason, "2"), r.reason)
+    check(has(r.reason, "mail"), r.reason)
+    eq(#H.ah.cancels, 0, "the first click sends nothing")
+    r = T.CancelUndercut({ confirmed = true })
+    eq(r.ok, true)
+    eq(#H.ah.cancels, 1, "the first undercut auction is sent")
+    H.advance(1)
+    eq(#H.ah.cancels, 2, "the second follows")
+    local seen = {}
+    for _, c in ipairs(H.ah.cancels) do seen[c.auctionID] = true end
+    check(seen[8801] and seen[8802] and not seen[8803], "only the undercut auctions")
+    H.close_ah()
+  end)
+
   step("2.13.0 books: the Decades Bookkeeper's rows, totals by kind, sales matched by name, page, tooltip, slash", function()
     local Bk = ns.Books
     check(Bk and Bk.Report and Bk.Sorted and Bk.TipStats and Bk.Lines, "ns.Books API")

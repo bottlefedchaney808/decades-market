@@ -249,7 +249,7 @@ local function buildAuctions(page)
 	local P = {}
 	local st = TK.uiState("auctions")
 	-- this state is saved with the window: an armed cancel must never survive a reload
-	st.cancelArm, st.cancelNote = nil, nil
+	st.cancelArm, st.cancelAllArm, st.cancelNote = nil, nil, nil
 	P.head = TK.header(page, "My auctions", "undercut")
 	P.bActive = button(page, "Active auctions", 130, 22, function()
 		st.view = "active"
@@ -261,6 +261,24 @@ local function buildAuctions(page)
 		UI.Refresh(true)
 	end, nil, "undercut:col:result")
 	P.bHist:SetPoint("LEFT", P.bActive, "RIGHT", 6, 0)
+	P.cancelAll = button(page, "Cancel all", 110, 22, function()
+		local opts = {}
+		if st.cancelAllArm then opts.confirmed = true end
+		st.cancelArm = nil
+		local r = TK.call("CancelUndercut", opts)
+		if type(r) ~= "table" then
+			st.cancelAllArm, st.cancelNote = nil, "Cancelling is not available."
+		elseif r.reasonKey == "confirm" then
+			st.cancelAllArm, st.cancelNote = true, r.reason
+		elseif r.ok then
+			st.cancelAllArm = nil
+			st.cancelNote = (r.started and r.started > 0) and ("Cancelling " .. r.started .. " undercut auction" .. (r.started == 1 and "" or "s") .. ". The items come back by mail.") or (r.note or "None of your auctions is undercut.")
+		else
+			st.cancelAllArm, st.cancelNote = nil, r.reason
+		end
+		UI.Refresh(true)
+	end, true, "undercut:cancelall")
+	P.cancelAll:SetPoint("LEFT", P.bHist, "RIGHT", 6, 0)
 	P.note = fs(page, 10, K.muted, "RIGHT")
 	P.note:SetPoint("TOPRIGHT", page, "TOPRIGHT", 0, -30)
 	P.note:SetWidth(420)
@@ -330,6 +348,7 @@ local function buildAuctions(page)
 			if a.kind == "hist" then return end
 			local opts = {}
 			if st.cancelArm == a.auctionID then opts.confirmed = true end
+			st.cancelAllArm = nil
 			local r = TK.call("CancelNow", a.auctionID, opts)
 			if type(r) ~= "table" then
 				st.cancelArm, st.cancelNote = nil, "Cancelling is not available."
@@ -363,6 +382,13 @@ local function paintAuctions()
 	local view = st.view == "history" and "history" or "active"
 	P.bActive:SetActive(view == "active")
 	P.bHist:SetActive(view == "history")
+	if P.cancelAll then
+		if view == "history" then P.cancelAll:Hide()
+		else
+			P.cancelAll:Show()
+			P.cancelAll.label:SetText(st.cancelAllArm and "Cancel all?" or "Cancel all")
+		end
+	end
 	if view == "history" then
 		P.list:SetLayout(HIST_LAYOUT)
 		local posts = Kit.modcall("Data", "MyPosts", 400)
@@ -407,7 +433,7 @@ local function paintAuctions()
 			P.foot:SetText(st.cancelNote)
 		else
 			local from = src == "live" and "the auction house just now" or ("your " .. (src == "ledger" and "ledger" or "last visit") .. age .. " (open the auction house to refresh; a cancel needs the live list)")
-			P.foot:SetText("Auctions read from " .. from .. ". A scan newer than your last post is what the comparison uses. The x button on an undercut auction cancels it: the first click states the cost, the second click sends it. The items come back by mail; repost opens the Post page on that item.")
+			P.foot:SetText("Auctions read from " .. from .. ". A scan newer than your last post is what the comparison uses. The x button cancels one undercut auction, and Cancel all cancels every one: the first click states the cost, the second click sends it. The items come back by mail; repost opens the Post page on that item.")
 		end
 		local left = rows[1] and leftText(rows[1].timeLeft)
 		P.head.status:SetText(#r.rows > 0 and paint(K.red, #r.rows .. " undercut") or "None undercut")
