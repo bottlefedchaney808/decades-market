@@ -1459,7 +1459,7 @@ UI.BODY_W, UI.BODY_H = BODY_W, BODY_H
 
 -- The navigation: a left rail of grouped pages. { page key, label, help reference }.
 local NAV = {
-	{ group = "MARKET", items = { { "pulse", "Pulse", "ui:pulse" }, { "movers", "Movers", "ui:movers" } } },
+	{ group = "MARKET", items = { { "pulse", "Pulse", "ui:pulse" }, { "movers", "Movers", "ui:movers" }, { "invest", "Invest", "invest" } } },
 	{ group = "BUY", items = { { "sniper", "Sniper", "sniper" }, { "reset", "Resets", "reset" }, { "flips", "Vendor flips", "flips" }, { "lists", "Shopping lists", "lists" } } },
 	{ group = "SELL", items = { { "sell", "Post", "sell" }, { "bags", "Bags", "postlist" }, { "auctions", "My auctions", "undercut" } } },
 	{ group = "CRAFT", items = { { "craft", "Craft profit", "craft" }, { "farm", "Farming", "farm" } } },
@@ -1470,7 +1470,8 @@ UI.NAV = NAV
 -- Keys saved by earlier versions, and the command words, that open a page: "ledger" is My auctions now.
 local ALIAS = { ledger = "auctions", resets = "reset", snipe = "sniper", list = "lists", shopping = "lists",
 	undercut = "auctions", undercuts = "auctions", post = "sell", posting = "sell", flip = "flips", vendor = "flips", portfolio = "portfolio",
-	farming = "farm", grind = "farm", gather = "farm", bookkeeper = "books", journal = "books", gold = "books" }
+	farming = "farm", grind = "farm", gather = "farm", bookkeeper = "books", journal = "books", gold = "books",
+	invest = "invest", investments = "invest" }
 
 local state = { tab = "pulse", detail = nil, watchSel = nil, moversSource = "live", boardView = "movers",
 	pulseView = "over", catSel = nil, catMode = "map" }
@@ -4025,13 +4026,15 @@ local function buildRail()
 	rule:SetPoint("BOTTOMRIGHT", rail, "BOTTOMRIGHT", 0, 0)
 	rail.items, rail.heads = {}, {}
 	local y = 4
-	-- 2.13.0: entries 21px apart while they fit the rail, 20px when they would not (15 entries with Books)
+	-- 21px apart while the rail fits, then 20, then 19 (Invest made 16 entries).
 	local need, nItems = 4, 0
 	for _, g in ipairs(NAV) do
 		need = need + (g.group and 15 or 6) + 4
 		nItems = nItems + #g.items
 	end
-	local stepY = (need + nItems * 21 <= BODY_H) and 21 or 20
+	local stepY = 21
+	if need + nItems * stepY > BODY_H then stepY = 20 end
+	if need + nItems * stepY > BODY_H then stepY = 19 end
 	for _, g in ipairs(NAV) do
 		if g.group then
 			local h = fs(rail, 9, K.dim, "LEFT")

@@ -498,7 +498,7 @@ function M.tools()
     check(free.ok, free.reason or "9001 can be posted")
 
     T.Setting("resetMode", "aggressive")
-    local pages = { "pulse", "sniper", "reset", "flips", "lists", "sell", "bags", "auctions", "craft", "portfolio", "books", "watch", "movers", "settings" }
+    local pages = { "pulse", "sniper", "reset", "invest", "flips", "lists", "sell", "bags", "auctions", "craft", "portfolio", "books", "watch", "movers", "settings" }
     for _, key in ipairs(pages) do
       local mark = #H.chat
       UI.Show(key); H.advance(0.2)
@@ -516,7 +516,7 @@ function M.tools()
     UI.Show("shopping"); eq(UI.state.tab, "lists")
     UI.Show("resets"); eq(UI.state.tab, "reset")
     local rail = texts()
-    for _, label in ipairs({ "Sniper", "Resets", "Vendor flips", "Shopping lists", "Post", "Bags", "My auctions", "Craft profit", "Portfolio", "Books", "Watchlist" }) do
+    for _, label in ipairs({ "Sniper", "Resets", "Invest", "Vendor flips", "Shopping lists", "Post", "Bags", "My auctions", "Craft profit", "Portfolio", "Books", "Watchlist" }) do
       check(has(rail, label), "rail shows " .. label)
     end
     UI.Show("bags"); H.advance(0.2)
@@ -3536,6 +3536,57 @@ function M.tools()
   end)
 
   -- 2.12.4: the saved file is one Lua chunk with at most 262143 distinct constants (see Budget.lua)
+  step("2.15.0 invest: a steady rise is a buy, a leap is not, Buy still confirms", function()
+    -- The empty-store step replaces the saved file, so the env captured at login no longer is this realm.
+    local rec = ns.Store.Realm(true)
+    env.rec, env.items, env.today = rec, rec.items, ns.Data.ScanDay()
+    env.wipe()
+    local p, rise = 100000, {}
+    for i = 6, 1, -1 do
+      rise[#rise + 1] = { i, math.floor(p), 80 - (6 - i) * 4 }
+      p = p * 1.04
+    end
+    env.build(9101, { hist = rise, levels = { { 126500, 30 }, { 130000, 20 } }, listings = 12, sr = sr(10, 40, 6) })
+    local flat = {}
+    for i = 6, 1, -1 do flat[#flat + 1] = { i, 50000, 40 } end
+    env.build(9102, { hist = flat, levels = { { 200000, 10 } }, listings = 4 })
+    env.commit(0.5)
+    local r = T.Invest()
+    check(r.ok, r.reason or "invest")
+    local by = idset(r.rows)
+    local call = by[9101]
+    check(call, "steady rise is a call, not absent")
+    eq(call.verdict, "organic", "verdict " .. tostring(call.verdict) .. " support " .. tostring(call.support))
+    check(call.worth and call.qty >= 1 and call.cap >= 126500, "a buy under the cap: qty " .. tostring(call.qty) .. " cap " .. tostring(call.cap))
+    check(call.gain >= 10000, "gain " .. tostring(call.gain))
+    check(not by[9102], "a leap is not a buy")
+    local bad = idset(r.setups)
+    check(bad[9102] and (bad[9102].verdict == "pump" or bad[9102].verdict == "jump"), "leap verdict " .. tostring(bad[9102] and bad[9102].verdict))
+    local line = T.InvestBuyLine(call)
+    eq(line.id, 9101); eq(line.qty, call.qty); eq(line.max, call.cap); eq(line.min, nil, "invest does not set a floor")
+    eq(T.InvestBuyLine(bad[9102]), nil)
+    local out = say("/dm invest")
+    check(has(out, "Invest:"), out)
+    ns.UI.Show("invest"); H.advance(0.2)
+    local row
+    for _, w in ipairs(H.widgets) do
+      if w.__.type == "Button" and w:IsVisible() and w.id == 9101 and w.item and w.item.verdict == "organic" then row = w end
+    end
+    check(row, "invest row")
+    row:Click()
+    H.advance(0.2)
+    local buy
+    for _, w in ipairs(H.widgets) do
+      if w.__.type == "Button" and w:IsVisible() and w.helpRef == "buy:open" and w.label and w.label:GetText() == "Buy" then buy = w end
+    end
+    check(buy, "Buy on the invest detail")
+    buy:Click()
+    local s = T.BuyState()
+    check(s and s.source == "invest" and s.lines[1].id == 9101 and s.lines[1].qty == call.qty and s.lines[1].max == call.cap and s.lines[1].min == nil, "the panel got the invest line")
+    ns.UI.HideBuy()
+    ns.UI.Hide()
+  end)
+
   step("2.13.0 books: the Decades Bookkeeper's rows, totals by kind, sales matched by name, page, tooltip, slash", function()
     local Bk = ns.Books
     check(Bk and Bk.Report and Bk.Sorted and Bk.TipStats and Bk.Lines, "ns.Books API")

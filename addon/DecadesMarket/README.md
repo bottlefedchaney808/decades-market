@@ -1,4 +1,4 @@
-# Decades Market 2.14.0
+# Decades Market 2.15.0
 
 This folder is the live addon in `bottlefedchaney808/decades-market`. Commits before the 2.13.0 publish were handoff markdown through 2.7.0. `backups/game-20261127-2.12.4` is the newest full addon copy before 2.13.0. SavedVariables and `out/wow_market.db` are not in git.
 
@@ -41,7 +41,7 @@ pcall-guarded: a missing API degrades one feature, it does not raise.
 | `/dm scan` | scan the auction house (must be open; 15 min apart). `scan force` overrides our own limit, `scan cancel`, `scan status` |
 | `/dm scantest` | debug: one scan attempt with the auction house **closed**, watched for 30s; prints what the call returned, whether `REPLICATE_ITEM_LIST_UPDATE` arrived and how `GetNumReplicateItems()` read before and after. Shares the scan cooldown. If rows arrive they are processed as a normal scan. The outcome is saved in `DecadesMarketDB.scan.tests` |
 | `/dm storeinfo` | size and age of our price store |
-| `/dm show`, `/dm bags`, `/dm open <page>`, `/dm item <link\|id>` | open the window, one page, or an item card. Pages: pulse, movers, sniper, reset, flips, lists, sell, bags, auctions, craft, farm, portfolio, books, watch, settings |
+| `/dm show`, `/dm bags`, `/dm open <page>`, `/dm item <link\|id>` | open the window, one page, or an item card. Pages: pulse, movers, invest, sniper, reset, flips, lists, sell, bags, auctions, craft, farm, portfolio, books, watch, settings |
 | `/dm smart <link\|id> [qty]` | the suggested posting price for an item with every reason that moved it (`window` opens the Post page) |
 | `/dm flips` | vendor items that sell for more on the auction house, from your last scan (`window` opens the page) |
 | `/dm season` | the market-wide weekday price pattern from your recorded scan days |
@@ -116,6 +116,15 @@ the guild.
   quote is open spoils the quote (a search resets the house's commodity list). Confirm now refuses then: "Decades
   GuildOps searched while the quote was open; nothing was bought, ask for a new price". The Buy panel sits beside
   Decades' Market side panel instead of over it.
+
+## Invest (2.15.0)
+
+A page for what is rising and worth sitting on. It is our own reading of the guild Market window's Investments view, from our scan, not their raid calendar.
+
+- **Short, medium, long** say how established the climb already is. The target is a damped projection of that climb, capped at 20%, 35% or 50%.
+- A buy needs the rise (about 8%) and more than one sign that buyers want it: several up steps, the rise holding across windows, measured sales, or listings thinning. The line says how many to buy and the highest price.
+- **A leap, a one-seller wall, or a spike into growing supply is not a buy.** Show setups lists those as don't buy.
+- **Buy** opens the Buy panel. Gold, the cap, your own listings, item versions and Confirm are unchanged. **Watch** alerts at the buy price and at the target.
 
 ## Resets: buy a price level (2.14.0)
 

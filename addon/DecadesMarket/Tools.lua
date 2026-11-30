@@ -471,6 +471,33 @@ Tools.HELP = {
       },
     },
   },
+  invest = {
+    title = "Invest",
+    text = "Items whose price is rising, split into buys and setups to leave alone. A buy needs the rise and more than one sign that buyers want it: several up steps, the rise holding, measured sales, or listings thinning. A leap, a one-seller wall, or a spike into growing supply is not a buy. "
+      .. "Short, medium and long say how established the climb already is. The target is a damped projection of that climb, capped. Nothing is bought from this page.",
+    unavailable = Why("noscan", "stale"),
+    actions = {
+      all = { title = "All holds", text = "Shows short, medium and long buys together." },
+      short = { title = "Short", text = "A rise that has not settled into a longer climb. The target looks about 4 days out and is capped at 20%." },
+      medium = { title = "Medium", text = "Several up steps, or a rise that is up on the week and not down over 3 days. The target looks about 10 days out and is capped at 35%." },
+      long = { title = "Long", text = "A climb that is up over two weeks as well as in steps. The target looks about 21 days out and is capped at 50%." },
+      sort_gain = { title = "Most gain", text = "Largest expected gain first, if the target is reached." },
+      sort_sure = { title = "Surest", text = "The calls with more supporting signs first." },
+      sort_soon = { title = "Soonest", text = "Short holds first, then medium, then long." },
+      budget = { title = "Budget per idea", text = "The most gold one idea may cost. Ideas that cost more are left off the list. Empty means no limit." },
+      setups = { title = "Show setups", text = "Shows the rises that look set up: a leap, a wall, or a jump. They are labelled don't buy. Hiding them does not delete them." },
+      back = { title = "Back to the list", text = "Returns to the list. Nothing is bought." },
+      item = { title = "Item card", text = "Opens the item's card." },
+      watch = { title = "Watch", text = "Alerts when the price falls to the buy cap, and when it reaches the target.", unavailable = Why("nowatch") },
+    },
+    columns = {
+      buy = { title = "Buy", text = "How many to buy and the highest unit price. Watch means nothing is listed that cheap yet." },
+      target = { title = "Target", text = "The price the damped climb points at. The gain assumes it gets there and you sell after the house's cut." },
+      gain = { title = "Gain", text = "Target proceeds after the 5% cut, minus the cost and the deposit. Only shown when that gain is at least 1g and 10% of the cost." },
+      when = { title = "When", text = "Short, medium or long: how established the climb is, which sets how far the target looks." },
+      sure = { title = "Sure", text = "High, medium, low or guess, from how many signs support the rise." },
+    },
+  },
   reset = {
     title = "Reset finder",
     text = "Finds items with a thin book where buying everything below some price level and re-listing higher could pay. Every candidate shows its cost, the units bought, the re-list price the remaining book supports, the profit after the cut and deposit, "
@@ -1072,7 +1099,8 @@ end
 -- arguments) shows the page in the window. WINDOW_PAGE maps a command to the page it opens; /dm sellers
 -- opens the item card of the item it is given.
 local WINDOW_PAGE = { snipe = "sniper", reset = "reset", list = "lists", post = "sell", undercut = "auctions",
-                      craft = "craft", portfolio = "portfolio", sellers = "card", flips = "flips", smart = "sell", craftflip = "flips" }
+                      craft = "craft", portfolio = "portfolio", sellers = "card", flips = "flips", smart = "sell", craftflip = "flips",
+                      invest = "invest" }
 function I.Slash(sub, fn, help)
   local page = WINDOW_PAGE[sub]
   if page then help = (help or sub) .. "  [add 'window' to open its page]" end

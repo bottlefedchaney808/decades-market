@@ -1,6 +1,6 @@
 # Decades Market — implementation handoff (revision 4, addon 2.7.0)
 
-**Current tree: addon 2.14.0.** `addon/DecadesMarket/DecadesMarket.toc` and `addon/DecadesMarket/Core.lua` both say 2.14.0. This repository is that tree. Commits before the 2.13.0 publish were handoff markdown through 2.7.0. Addon snapshots are in `backups/game-*` (newest full copy before 2.13.0: `backups/game-20261127-2.12.4`). SavedVariables, `dumps/`, `out/wow_market.db`, and the 53 MB overflow file are local-only and are not in git. The rest of this file is revision 4 as written for 2.7.0. Where it disagrees with `addon/DecadesMarket/`, the code wins. Behavior after 2.7.0 is in that folder's README (2.8.0 through 2.14.0).
+**Current tree: addon 2.15.0.** `addon/DecadesMarket/DecadesMarket.toc` and `addon/DecadesMarket/Core.lua` both say 2.15.0. This repository is that tree. Commits before the 2.13.0 publish were handoff markdown through 2.7.0. Addon snapshots are in `backups/game-*` (newest full copy before 2.13.0: `backups/game-20261127-2.12.4`). SavedVariables, `dumps/`, `out/wow_market.db`, and the 53 MB overflow file are local-only and are not in git. The rest of this file is revision 4 as written for 2.7.0. Where it disagrees with `addon/DecadesMarket/`, the code wins. Behavior after 2.7.0 is in that folder's README (2.8.0 through 2.15.0).
 
 
 For whoever implements this inside Decades: the `DecadesGuildOps` addon, the desktop app
@@ -481,6 +481,7 @@ Squeeze).
 | --- | --- |
 | Pulse, category heatmap | Market landing view |
 | Movers (live, with momentum sorts) and the pipeline's flips and squeeze | The Movers tool; live data first, board as a second source |
+| Invest | Rising items to sit on, and setups to leave alone. Buys go through the Buy panel. Our own reading of the guild Investments view |
 | Sniper, Resets, Shopping lists | New BUY views |
 | Buy panel, Alt-click-to-buy, Buy buttons on each page | One docked panel beside the Market page or the auction house |
 | Vendor flips, with its Craft to vendor view | Replaces the board-fed Flips tool; needs no board |
@@ -494,7 +495,7 @@ Squeeze).
 | Watch and undercut alerts, minimap status | Decades' notification and launcher surfaces |
 | Scan button, progress, price-source control | Market page header and settings |
 
-Page ids, for anything that deep-links: `pulse`, `movers`, `sniper`, `reset`, `flips`,
+Page ids, for anything that deep-links: `pulse`, `movers`, `invest`, `sniper`, `reset`, `flips`,
 `lists`, `sell`, `bags`, `auctions`, `craft`, `portfolio`, `watch`, `settings`. Saved ids
 from older builds still open: `ledger` is `auctions`, `snipe` is `sniper`, `post` is `sell`.
 
