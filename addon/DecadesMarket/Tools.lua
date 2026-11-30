@@ -623,7 +623,8 @@ Tools.HELP = {
   },
   lists = {
     title = "Shopping lists",
-    text = "Named lists of items with the quantity you want and the highest unit price you will pay. After every scan each list shows what you can buy now at or under your caps, what it costs, and a total. Nothing is bought for you.",
+    text = "Named lists of items with the quantity you want and the highest unit price you will pay. After every scan each list shows what you can buy now at or under your caps, what it costs, and a total. Nothing is bought for you. "
+      .. "Guild sync keeps a list called Guild needs (what the guild asked for) and a list called Buy list (what Decades GuildOps queued). Buys still go through the Buy panel.",
     unavailable = Why("noscan", "nolist"),
     actions = {
       add = { title = "Add to list", text = "Adds an item with a wanted quantity and a maximum unit price to the list, or updates it if it is already there.", unavailable = Why("nodb", "noitem") },

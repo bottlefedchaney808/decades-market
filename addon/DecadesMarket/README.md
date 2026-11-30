@@ -1,4 +1,4 @@
-# Decades Market 2.15.0
+# Decades Market 2.16.0
 
 This folder is the live addon in `bottlefedchaney808/decades-market`. Commits before the 2.13.0 publish were handoff markdown through 2.7.0. `backups/game-20261127-2.12.4` is the newest full addon copy before 2.13.0. SavedVariables and `out/wow_market.db` are not in git.
 
@@ -54,6 +54,7 @@ pcall-guarded: a missing API degrades one feature, it does not raise.
 | `/dm ahwatch` | the last 20 auction-house requests, whoever sent them (this addon, another addon, the game's own frame), and whether each was answered; the searches left this minute |
 | `/dm live on\|off` | Live Sniper (2.10.0): reads the auction house again and again while it is open and puts cheap listings at the top of the Sniper page; `/dm live` alone says what it is doing |
 | `/dm decades`, `/dm decades share on\|off`, `/dm decades outbox on\|off` | what this addon exchanges with the Decades app and the guild (2.11.0), plus Decades GuildOps' price file and the guild order book (2.12.0) |
+| `/dm sync` | guild needs, the watchlist and their buy list, kept with ours (2.16.0) |
 | `/dm notices on\|off` | a chat line when one of your auctions sells or expires (off by default) |
 | `/dm minimap` | show or hide the minimap button |
 | `/dm dump` or `/dmdump` | force a dump now |
@@ -116,6 +117,17 @@ the guild.
   quote is open spoils the quote (a search resets the house's commodity list). Confirm now refuses then: "Decades
   GuildOps searched while the quote was open; nothing was bought, ask for a new price". The Buy panel sits beside
   Decades' Market side panel instead of over it.
+
+## Guild sync (2.16.0)
+
+The guild addon already keeps its needs, its watchlist and its buy list in saved variables this addon can read. `/dm sync` (also on login, and after you change a list) keeps them with ours. Nothing is bought from the sync. The Buy panel is unchanged.
+
+- **Guild needs** (a council send-list, and a guild-bank stock target) become the shopping list **Guild needs**. A send need wins when both name an item. An open-ended need is listed as 1. Stopped needs leave that list. They are also watched.
+- **Watchlists** are joined. An item on either list is on both. Taking one off does not take it off the other.
+- **Their buy list** becomes the shopping list **Buy list**. Our shopping lists are written back on their buy list as the source `dm`, beside any line they queued themselves.
+- The watcher writes the same picture to `out/decades/lists.json` when it sees `DecadesMarket.lua` or `DecadesGuildOps.lua`.
+
+One file in the guild addon was changed so a replaced buy list is picked up without a reload: `Features/MarketBuy.lua` (`MB:List` re-reads when the saved table changes).
 
 ## Invest (2.15.0)
 

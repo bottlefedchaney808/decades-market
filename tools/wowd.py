@@ -25,6 +25,7 @@ import analyze_wow  # noqa: E402
 import trend_wow  # noqa: E402
 import craft_wow  # noqa: E402
 import export_decades  # noqa: E402
+import sync_lists  # noqa: E402
 import import_prof_catalog  # noqa: E402
 DEFAULT_SV = (r"C:\Program Files (x86)\World of Warcraft\_forever_\WTF"
               r"\Account\MISTUHDKIM\SavedVariables\Auctionator.lua")
@@ -144,7 +145,9 @@ def main(argv=None):
             # outputs and rewrites loose decades/MarketBoard.lua AND addon/DecadesMarket/BoardData.lua (the
             # copy the addon carries). Copying that file into the installed addon folder is a sync step
             # this daemon does not do: it never writes into the game folder.
-            stage("board", lambda: export_decades.main([]))
+            # lists.json is the sidecar's copy of guild needs, the watchlist and the shopping
+            # lists, from a saved-variable file in this cycle. Any other file is ignored.
+            stage("board", lambda: (export_decades.main([]), sync_lists.publish(changed, os.path.join(ROOT, "out", "decades"))))
             if a.sync_game:
                 stage("sync", lambda: print("board synced to the game folder (/reload to load it)"
                                             if sync_board() else "game board already current"))

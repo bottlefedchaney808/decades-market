@@ -3587,6 +3587,68 @@ function M.tools()
     ns.UI.Hide()
   end)
 
+  step("2.16.0 guild sync: needs, watch and the buy list", function()
+    local rec = ns.Store.Realm(true)
+    env.rec, env.items, env.today = rec, rec.items, ns.Data.ScanDay()
+    env.wipe()
+    env.build(9201, { levels = { { 50000, 20 } }, listings = 4 })
+    env.build(9202, { levels = { { 80000, 10 } }, listings = 4 })
+    env.commit(0.5)
+    rawset(G, "DecadesGuildOpsCache", { officerLists = {
+      guild_need = { g = { ["9201"] = { name = "9201", to = "Fivehr", n = 4, at = 1 },
+        ["9209"] = { name = "9209", to = "X", del = true, at = 1 } } },
+      bank_target = { g = { ["9202"] = { name = "9202", target = 6, at = 1 },
+        ["9201"] = { name = "9201", target = 99, at = 1 } } },
+    } })
+    rawset(G, "DecadesGuildOpsSettings", { schema = 1, global = { market = {
+      watch = { { id = 9202, at = 5 } },
+      buyList = { v = 1, lines = { { id = 9204, src = { i = 3 }, exp = 1000, qty = 3, max = 1500, at = 1 } }, recipes = {} },
+    } }, chars = {} })
+    ns.Watch.Add(9203, 1000)
+    T.ListCreate("Ore")
+    T.ListSet("Ore", 9203, 2, 30000)
+    local r = T.GuildSync()
+    check(r and r.ok, r and r.reason or "sync")
+    local L = ns.db.tools.lists
+    local function item(name, id)
+      local list = L[name]
+      if not list then return nil end
+      for _, it in ipairs(list.items) do if it.id == id then return it end end
+    end
+    local a = item("Guild needs", 9201)
+    check(a and a.qty == 4 and a.max == 50000 and a.src == "guild", "send need qty " .. tostring(a and a.qty) .. " max " .. tostring(a and a.max))
+    local b = item("Guild needs", 9202)
+    check(b and b.qty == 6 and b.max == 80000 and b.src == "guild", "bank target qty " .. tostring(b and b.qty))
+    check(not item("Guild needs", 9209), "a deleted need is not listed")
+    check(ns.Watch.Has(9201) and ns.Watch.Has(9202) and ns.Watch.Has(9203), "the three watches")
+    eq(ns.db.watch[9203].below, 1000, "our threshold stays")
+    local wset = {}
+    for _, row in ipairs(G.DecadesGuildOpsSettings.global.market.watch) do wset[row.id] = true end
+    check(wset[9201] and wset[9202] and wset[9203], "their watch has ours and the needs")
+    local function src(id, key)
+      for _, line in ipairs(G.DecadesGuildOpsSettings.global.market.buyList.lines) do
+        if line.id == id and type(line.src) == "table" then return line.src[key] end
+      end
+    end
+    eq(src(9201, "dm"), 4, "the need is on their buy list")
+    eq(src(9203, "dm"), 2, "our shopping line is on their buy list")
+    eq(src(9204, "i"), 3, "their own line stays")
+    local bought = item("Buy list", 9204)
+    check(bought and bought.qty == 3 and bought.max == 1500 and bought.src == "guildbuy", "their line is a shopping line")
+    local nLines = #G.DecadesGuildOpsSettings.global.market.buyList.lines
+    T.GuildSync()
+    eq(#G.DecadesGuildOpsSettings.global.market.buyList.lines, nLines, "a second sync does not duplicate")
+    G.DecadesGuildOpsCache.officerLists.guild_need.g["9201"].del = true
+    G.DecadesGuildOpsCache.officerLists.bank_target.g["9201"].del = true
+    T.GuildSync()
+    check(not item("Guild needs", 9201), "a stopped need leaves the list")
+    check(src(9201, "dm") == nil, "and leaves their buy list")
+    local out = say("/dm sync")
+    check(has(out, "Guild sync:"), out)
+    rawset(G, "DecadesGuildOpsCache", nil)
+    rawset(G, "DecadesGuildOpsSettings", nil)
+  end)
+
   step("2.13.0 books: the Decades Bookkeeper's rows, totals by kind, sales matched by name, page, tooltip, slash", function()
     local Bk = ns.Books
     check(Bk and Bk.Report and Bk.Sorted and Bk.TipStats and Bk.Lines, "ns.Books API")

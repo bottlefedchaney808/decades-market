@@ -184,5 +184,29 @@ try:
 except OSError:  # trend_wow keeps its sqlite connections open; Windows will not delete the file yet
     pass
 
+import sync_lists  # noqa: E402
+pic = sync_lists.build(
+    {"watch": {"100": {"added": 1, "below": 50}},
+     "tools": {"lists": {"Ore": {"items": [{"id": 100, "qty": 2, "max": 80}]},
+                         "Buy list": {"items": [{"id": 1, "qty": 1, "max": 1}]}}}},
+    {"officerLists": {"guild_need": {"g": {"100": {"name": "100", "to": "A", "n": 4},
+                                           "9": {"name": "9", "del": True}}},
+                      "bank_target": {"g": {"200": {"name": "200", "target": 3},
+                                            "100": {"name": "100", "target": 99}}}}},
+    {"global": {"market": {"watch": [{"id": 200, "at": 2}],
+                           "buyList": {"lines": [{"id": 300, "src": {"i": 5, "dm": 2}, "max": 10}]}}}},
+)
+needs = pic["needs"]
+check(needs.get("100", needs.get(100, {})).get("qty") == 4, "a send need beats a bank target: %s" % needs)
+check(9 not in needs and "9" not in needs, "a deleted need is left out")
+check(needs.get(200, needs.get("200", {})).get("qty") == 3, "a bank target is a need: %s" % needs)
+watch_ids = [row["id"] for row in pic["watch"]]
+check(watch_ids == [100, 200], "the watch is both lists: %s" % watch_ids)
+check(pic["watch"][0].get("below") == 50, "our threshold is kept")
+check(any(row["id"] == 100 and row["qty"] == 2 and row["list"] == "Ore" for row in pic["shop"]), "the shopping line")
+check(all(row["list"] != "Buy list" for row in pic["shop"]), "the buy-list mirror is not pushed back")
+check(pic["buy"] == [{"id": 300, "qty": 5, "max": 10}], "their own buy line, not the dm source: %s" % pic["buy"])
+check(sync_lists.publish([os.path.join(out_dir, "nope.txt")], out_dir) is None, "an unrelated file is not a list source")
+
 print("board check: %d failure(s)" % len(fails))
 sys.exit(1 if fails else 0)
