@@ -11,7 +11,7 @@ install, not a side project.
 `decades/MarketBoard.lua`. See `DECADES_HANDOFF.md` for mounting that page.
 
 The larger job — scanner, price store, pooled guild scans, desktop sync — is
-`HANDOFF_2.21.1.md` is the note for the Decades GM (do not replace their `Features/Market*.lua`). `HANDOFF_INTEGRATION.md` (revision 4, written for addon 2.7.0; read its current-tree note first). The reference addon is `addon/DecadesMarket/` at 2.21.1. Its README covers 2.8.0 through 2.21.1. Section 0a of the integration handoff is only what was proven as of 2.7.0. Port the maths from the live folder. Do not treat the Python mover
+`HANDOFF_2.21.1.md` is the walkthrough for the Decades GM to add 2.17 through 2.21.1 into their Market. Do not replace their `Features/Market*.lua` with `decades/Market.lua`. `HANDOFF_INTEGRATION.md` (revision 4, written for addon 2.7.0; read its current-tree note first). The reference addon is `addon/DecadesMarket/` at 2.21.1. Its README covers 2.8.0 through 2.21.1. Section 0a of the integration handoff is only what was proven as of 2.7.0. Port the maths from the live folder. Do not treat the Python mover
 ranking as the spec.
 
 Formulas and thresholds through 2.7.0, for the addon and for the pipeline board (squeeze, breakout

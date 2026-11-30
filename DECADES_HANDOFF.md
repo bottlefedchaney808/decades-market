@@ -1,6 +1,6 @@
 # Market — handoff for the Decades app
 
-**Historical mount note for the five-tool Market page.** The live addon in this repository is **2.21.1** at `addon/DecadesMarket/`. The note for the Decades GM is `HANDOFF_2.21.1.md`. Do not replace `DecadesGuildOps/Features/Market*.lua` with `decades/Market.lua`. `HANDOFF_INTEGRATION.md` is the later integration note (its body is the 2.7.0 revision; its top says what is current). The "no sixth tab" rule and the "standalone addon is 2.0.0" sentence below are the 2.0 page. The standalone addon has grown past both.
+**Historical mount note for the five-tool Market page.** The live addon in this repository is **2.21.1** at `addon/DecadesMarket/`. The walkthrough for adding 2.17 through 2.21.1 to the Decades Market is `HANDOFF_2.21.1.md`. Do not replace `DecadesGuildOps/Features/Market*.lua` with `decades/Market.lua`. `HANDOFF_INTEGRATION.md` is the later integration note (its body is the 2.7.0 revision; its top says what is current). The "no sixth tab" rule and the "standalone addon is 2.0.0" sentence below are the 2.0 page. The standalone addon has grown past both.
 
 The Market page is running inside Decades now. This is how to make the install own it,
 so a Decades update does not delete it.
