@@ -113,8 +113,21 @@ end
 
 local function Abort(why)
   local read, total = S.read, S.total
-  Say(string.format("|cffff6060scan stopped|r: %s%s. Nothing was saved. The 15 minute limit still counts (/dm scan force overrides it).",
-    why, (total > 0) and string.format(" (read %s of %s rows)", Commas(read), Commas(total)) or ""), true)
+  local partial = S.phase == "committing"
+  local tail = (total > 0) and string.format(" (read %s of %s rows)", Commas(read), Commas(total)) or ""
+  if partial then
+    -- SetPrice and UpdateSell already wrote the chunks that finished. Do not claim a clean miss.
+    Say(string.format("|cffff6060scan save stopped partway|r: %s%s. Prices already written from this scan were kept; the rest of the book is still the previous scan. The 15 minute limit still counts (/dm scan force overrides it).",
+      why, tail), true)
+    ns.Fire("PRICES_CHANGED")
+    if ns.Dump and ns.Dump.MarkStale then
+      local okM, errM = pcall(ns.Dump.MarkStale)
+      if not okM then ns.Fail("scan dump", errM) end
+    end
+  else
+    Say(string.format("|cffff6060scan stopped|r: %s%s. Nothing was saved. The 15 minute limit still counts (/dm scan force overrides it).",
+      why, tail), true)
+  end
   Finish("aborted", why)
 end
 
@@ -556,6 +569,11 @@ function Scan.Test() return Begin(false, { test = true }) end
 
 function Scan.Cancel()
   if S.phase == "idle" then return false end
+  -- The replicate list is already aggregated. Stopping here would keep a mixed book.
+  if S.phase == "committing" then
+    Say("the scan is already saving; it will finish.")
+    return false
+  end
   Abort("cancelled")
   return true
 end
@@ -565,13 +583,16 @@ ns.RegisterEvent("AUCTION_HOUSE_SHOW", function() ahOpen = true end)
 ns.RegisterEvent("AUCTION_HOUSE_CLOSED", function()
   ahOpen = false
   if S.phase == "requested" and S.test then return end -- the test runs with the house closed
+  -- Commit only reads the aggregated rows. Closing the house must not leave a half-written book.
+  if S.phase == "committing" then return end
   if S.phase ~= "idle" then Abort("the auction house closed") end
 end)
 
 ns.RegisterSlash("scan", function(rest)
   rest = string.lower(rest or "")
   if rest == "cancel" or rest == "stop" then
-    if not Scan.Cancel() then Say("no scan is running.") end
+    if not Scan.IsRunning() then Say("no scan is running.")
+    else Scan.Cancel() end
   elseif rest == "status" then
     local st = Scan.Status()
     Say(string.format("scan: %s%s; last started %s; cooldown left %s; own store %d items",

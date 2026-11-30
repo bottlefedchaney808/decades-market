@@ -793,7 +793,6 @@ local function Bid(c)
   local live = bl and Live(bl)
   flight = { kind = "bid", id = c.id, line = c.key or c.id, qty = c.qty, amt = c.cost, auctionID = c.auction, token = token, t0 = Now(),
              moneyBefore = Money(), nm = live and live.auction and live.auction.nm or nil }
-  tried[c.auction] = true
   if bl then bl.note = nil end
   if I.NoteRequest then I.NoteRequest(string.format("buyout of %s for %s", (live and live.auction and live.auction.nm) or I.Name(c.id), I.Money(c.cost))) end
   local ok, err = pcall(A.PlaceBid, c.auction, c.cost)
@@ -803,6 +802,8 @@ local function Bid(c)
     Changed()
     return I.Fail("buyerror", "(" .. tostring(err) .. ")")
   end
+  -- only a bid the client accepted is skipped for the rest of the session
+  tried[c.auction] = true
   WaitFor(flight, K.BUY_CONFIRM_TIMEOUT)
   Changed()
   return { ok = true, action = "bid", sent = true }

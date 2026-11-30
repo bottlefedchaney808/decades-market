@@ -5,7 +5,8 @@ Reads `recipes`/`recipe_reagents` (from import_prof_catalog.py), current buyouts
 (`craft_known` recipes the char knows, `bags` what the char is carrying — filled
 by DecadesMarket v2 dumps when installed).
 
-Margin model:  net = sale*0.95 - Σ reagent_cost   (5% auction fee, adjustable)
+Margin model:  net = sale*(1-fee)*out_qty - Σ reagent_cost
+               (same as the addon's Craft panel; 5% fee, adjustable)
 Coverage counts every recipe whose materials AND output are AH-priced.
 
 Writes: signals (kind=craft_margin), out/craft_latest.json.
@@ -23,6 +24,13 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+
+
+def craft_margin(sale, cost, out_qty, fee):
+    """Net of every output after the house cut, minus the reagent bill."""
+    n = out_qty if isinstance(out_qty, (int, float)) and out_qty > 0 else 1
+    net = sale * (1.0 - fee) * n - cost
+    return net, net / n
 
 
 def fetch_prices(conn):
@@ -82,8 +90,7 @@ def build_board(conn, fee, top):
         if not ok or sale is None or cost <= 0:
             continue
         priceable += 1
-        net = sale * (1.0 - fee) - cost
-        per_unit = net / max(1, out_qty)
+        net, per_unit = craft_margin(sale, cost, out_qty, fee)
         rows.append({
             "spell": spell, "profession": prof, "out_item": out_item,
             "out_qty": out_qty, "cost": int(cost), "sale": int(sale),

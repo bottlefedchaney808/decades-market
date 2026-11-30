@@ -884,6 +884,39 @@ function M.scan_failures()
     check(storeEmpty())
     check(H.pending_timers() >= 0)
   end)
+  step("auction house closes while the scan is saving: the save finishes", function()
+    reset(); H.open_ah()
+    local per = H.expected_aggregate(W)
+    local expect = count(per)
+    check(expect > 600, "need more than one commit chunk, got " .. tostring(expect))
+    check(ns.Scan.Start(false))
+    local guard = 0
+    while ns.Scan.Status().phase ~= "committing" and ns.Scan.IsRunning() and guard < 8000 do
+      H.advance(0.03); guard = guard + 1
+    end
+    eq(ns.Scan.Status().phase, "committing", "scan did not reach the save")
+    H.advance(0.03) -- one commit chunk
+    local mid = realmItems()
+    local midN = mid and count(mid) or 0
+    check(midN > 0 and midN < expect, "one chunk wrote " .. midN .. " of " .. expect)
+    local cmark = #H.chat
+    check(H.slash("/dm scan cancel"))
+    local ctext = chatSince(cmark)
+    check(has(ctext, "already saving"), ctext)
+    check(not has(ctext, "no scan is running"), ctext)
+    eq(ns.Scan.Status().phase, "committing", "cancel during a save must not abort it")
+    local mark = #H.chat
+    H.close_ah()
+    eq(ns.Scan.Status().phase, "committing", "closing the house must not abort a save")
+    check(not has(chatSince(mark), "Nothing was saved"), chatSince(mark))
+    guard = 0
+    while ns.Scan.IsRunning() and guard < 8000 do H.advance(0.03); guard = guard + 1 end
+    eq(ns.Scan.Status().phase, "idle")
+    eq(count(realmItems()), expect, "every item from the scan is in the store")
+    -- later steps in this scenario still expect an empty book
+    local _, rec = realmItems()
+    if rec then rec.items, rec.scanned, rec.auctions = {}, 0, 0 end
+  end)
   step("server never answers: gives up after 120s with a plain message", function()
     reset(); H.ah.mode = "silent"; H.open_ah()
     local mark = #H.chat

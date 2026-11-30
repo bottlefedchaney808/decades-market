@@ -1,4 +1,4 @@
-# Decades Market 2.21.0
+# Decades Market 2.21.1
 
 This folder is the live addon in `bottlefedchaney808/decades-market`. Commits before the 2.13.0 publish were handoff markdown through 2.7.0. `backups/game-20261127-2.12.4` is the newest full addon copy before 2.13.0. SavedVariables and `out/wow_market.db` are not in git.
 
@@ -138,6 +138,14 @@ A page for what is rising and worth sitting on. It is our own reading of the gui
 - A buy needs the rise (about 8%) and more than one sign that buyers want it: several up steps, the rise holding across windows, measured sales, or listings thinning. The line says how many to buy and the highest price.
 - **A leap, a one-seller wall, or a spike into growing supply is not a buy.** Show setups lists those as don't buy.
 - **Buy** opens the Buy panel. Gold, the cap, your own listings, item versions and Confirm are unchanged. **Watch** alerts at the buy price and at the target.
+
+## Scan save, posts, owned auctions, craft board (2.21.1)
+
+- Closing the auction house, or `/dm scan cancel`, while a scan is already saving lets that save finish. The 15 minute limit still counts (`/dm scan force` overrides it). If a save errors partway, the chat line says the prices already written were kept and the rest of the book is still the previous scan. The window and the logout dump refresh from that.
+- A suggested post price follows the guild rule: one copper above a guildmate at the same live book level. The price box and the confirm check use that raised price. A price you type is still yours, with the amber warning, and nothing is blocked.
+- My auctions reads every auction the house returns, including past the first 300.
+- A buy click that never reaches the house is not skipped for the rest of the session. A listing the server refuses stays skipped, so the next click moves to the next one.
+- The pipeline craft board matches the in-game craft profit: `net = sale*(1-fee)*out_qty - reagent cost`, then per unit is that net divided by the output count. `analyze_wow.py` prints gold as copper/10000. Ingest prints how many versioned-gear keys it skipped. Those keys are still not stored. The price table holds numeric item ids.
 
 ## Moving through a list (2.21.0)
 

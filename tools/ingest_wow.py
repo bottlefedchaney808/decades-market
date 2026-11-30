@@ -161,9 +161,14 @@ def ingest_decades_market(sv, conn, path, ts_now):
     realm = meta.get("realm")
     rows = []
     prices = dump.get("prices") or {}
+    dropped = 0
     for k, e in prices.items():
         item = norm_item(k)
-        if item is None or not isinstance(e, dict):
+        if item is None:
+            if isinstance(e, dict) and isinstance(e.get("p"), (int, float)):
+                dropped += 1
+            continue
+        if not isinstance(e, dict):
             continue
         day = int(e["t"]) if isinstance(e.get("t"), (int, float)) else 0
         if isinstance(e.get("p"), (int, float)):
@@ -235,6 +240,9 @@ def ingest_decades_market(sv, conn, path, ts_now):
             "INSERT OR IGNORE INTO price_history(source_id,snap_ts,item_id,kind,duration,price)"
             " VALUES(?,?,?,?,?,?)",
             [(sid, ts_now, it, k, d, p) for (it, k, d, p) in hist])
+    if dropped:
+        print(f"ingest: skipped {dropped} non-numeric price keys "
+              f"(versioned gear). The price table stores numeric item ids only.")
     return sid
 
 

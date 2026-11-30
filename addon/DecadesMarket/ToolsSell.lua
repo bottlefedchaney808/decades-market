@@ -210,7 +210,7 @@ local function ReadOwnedLive()
   end
   if n == 0 and not full then return nil end   -- an unloaded list also reads 0
   local list = {}
-  for i = 1, math.min(n, 300) do
+  for i = 1, n do
     local ok3, info = pcall(AH.GetOwnedAuctionInfo, i)
     if ok3 and type(info) == "table" and type(info.itemKey) == "table" then
       local id, q, amount = tonumber(info.itemKey.itemID), math.max(1, tonumber(info.quantity) or 1), tonumber(info.buyoutAmount)

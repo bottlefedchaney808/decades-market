@@ -171,14 +171,14 @@ def main(argv=None):
     report["squeeze_drain"] = squeeze_drain(ctx)
 
     p = report["percentile"]
-    print(f"market: {p['market']['items']} items, median {p['market']['median_copper']/100:.2f}g")
+    print(f"market: {p['market']['items']} items, median {p['market']['median_copper']/10000:.2f}g")
     if a.item:
         print("item:", json.dumps(p.get("item"), indent=2))
     v = report["vendor_flip"]
     print(f"vendor flips: {v['flips']}/{v['scanned']} scanned (fee {v['fee']:.0%})")
     for f in v["top"][:10]:
         print(f"  #{f['item_id']:<7} buy {f['vendor']:>8}c  sell {f['market']:>9}c  "
-              f"roi {f['roi_pct']:>6.1f}%  margin {f['margin_copper']/100:.2f}g")
+              f"roi {f['roi_pct']:>6.1f}%  margin {f['margin_copper']/10000:.2f}g")
     s = report["squeeze_drain"]
     print(f"squeeze candidates: {s['squeeze_candidates']}  drain candidates: {s['drain_candidates']}")
     for f in s["squeeze_top"][:5]:

@@ -165,6 +165,15 @@ function Tools.PostCheck(id, opts)
   if not info.commodity and price < K.ITEM_MIN_BUYOUT then
     return I.Fail("itemfloor", string.format("(%s asked)", I.Money(price)))
   end
+  -- Suggested rows follow the guild rule. A typed price (key "manual") is the player's, and is not moved.
+  local guildFrom
+  if type(opts.key) == "string" and opts.key ~= "manual" and I.GuildGuard then
+    local gbook = I.Book(info.id)
+    if gbook then
+      local gp, gAt = I.GuildGuard(gbook, price)
+      if gAt and type(gp) == "number" and gp > price then price, guildFrom = gp, gAt end
+    end
+  end
   local qty = tonumber(opts.qty)
   if not qty or qty < 1 or qty ~= floor(qty) or qty > info.available then
     return I.Fail("badqty", info.onePerPost and string.format("(this item does not stack: it posts one per click; you have %d)", info.inBags)
@@ -184,7 +193,10 @@ function Tools.PostCheck(id, opts)
   if not opts.confirmed then
     local vendorUnit = ns.Data.VendorSell(info.id)
     local book = I.Book(info.id)
-    if vendorUnit and vendorUnit >= I.Cut(price) then
+    if guildFrom then
+      r.confirm = string.format("Raised to %s, one copper above a guildmate's listing at %s. Click Post again to post that.",
+        I.Money(price), I.Money(guildFrom))
+    elseif vendorUnit and vendorUnit >= I.Cut(price) then
       r.confirm = string.format("A vendor pays %s each, more than this auction would net (%s). Click Post again to post anyway.", I.Money(vendorUnit), I.Money(I.Cut(price)))
     elseif book and book.market and price < book.market * K.POST_CONFIRM_LOW then
       r.confirm = string.format("%s is under half the market price (%s). Click Post again if that is what you mean.", I.Money(price), I.Money(book.market))
@@ -399,6 +411,18 @@ end
 --   pending == true means the client is holding it for the game's Accept dialog. That dialog is what
 --   confirms it. A wanted second click comes back as ok == false, reasonKey "confirm", with the sentence
 --   in reason. opts.key names the option used (for the log).
+-- The price a suggested row will send once the guild book is applied. A typed price is unchanged.
+-- Does not ask the auction house; the Post page uses it to keep the box in step before the click.
+function Tools.GuardPostPrice(id, price, key)
+  price = tonumber(price)
+  if not price then return nil end
+  if key == "manual" or not I.GuildGuard then return price end
+  local book = I.Book(id)
+  if not book then return price end
+  local gp = I.GuildGuard(book, price)
+  return (type(gp) == "number") and gp or price
+end
+
 function Tools.PostNow(id, opts)
   opts = opts or {}
   local c = Tools.PostCheck(id, opts)
@@ -408,7 +432,7 @@ function Tools.PostNow(id, opts)
   end
   if c.confirm then
     local f = I.Fail("confirm")
-    f.reason, f.confirm = c.confirm, c.confirm
+    f.reason, f.confirm, f.price = c.confirm, c.confirm, c.price
     return f
   end
   local info = c.info

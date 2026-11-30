@@ -213,6 +213,11 @@ local function buildSell(page)
 			waitUntil = now() + 2.5  -- until the bags catch up, so a second click cannot post the same units
 			if ns.After then ns.After(2.6, function() UI.Refresh(true) end) end
 		elseif r.reasonKey == "confirm" then
+			if r.price and E.key ~= "manual" and r.price ~= E.price then
+				E.price = r.price
+				P.ePrice:SetText(TK.plainMoney(E.price))
+				sig = st.sel .. ":" .. E.price .. ":" .. E.qty .. ":" .. tostring(E.dur)
+			end
 			E.armed = sig
 			P.msgText, P.msgCol = r.reason, K.gold
 		else
@@ -338,6 +343,14 @@ local function paintSell()
 		P.ePrice:Mark(false)
 		P.eQty:Mark(false)
 		if not (waitUntil > now()) then P.msgText = nil end
+	end
+	-- a guildmate's listing can arrive after the suggestion was copied into the box
+	if E.key ~= "manual" and E.price then
+		local gp = TK.call("GuardPostPrice", st.sel, E.price, E.key)
+		if type(gp) == "number" and gp ~= E.price then
+			E.price, E.armed = gp, nil
+			P.ePrice:SetText(TK.plainMoney(gp))
+		end
 	end
 	if E.qty and E.qty > available then
 		E.qty = available

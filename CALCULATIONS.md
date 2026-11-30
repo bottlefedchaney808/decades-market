@@ -1,11 +1,11 @@
 # Decades Market — every calculation (through addon 2.7.0)
 
-**Current tree: addon 2.21.0** in `addon/DecadesMarket/` of this repository. Commits before the 2.13.0 publish were handoff markdown through 2.7.0.
+**Current tree: addon 2.21.1** in `addon/DecadesMarket/` of this repository. Commits before the 2.13.0 publish were handoff markdown through 2.7.0.
 
 Companion to `HANDOFF_INTEGRATION.md`. That file says what to build and where; this one
 states every number the addon and the pipeline computed through 2.7.0.
 Each section names the file and function it was read from. Where this file and the code
-disagree, the code wins and this file is wrong. 2.8.0 through 2.21.0 (the auction-house watch, Decades' price file and order book, the guild undercut guard, the saved-file budget, Books, reset bulk buy, Invest, guild list sync, the reset live watch, one-item watch, cancel all undercut, Pulse filters, list scrolling) are in `addon/DecadesMarket/README.md` and the Lua headers, not in the sections below. Section 27's reset rows include the 2.14.0 floor.
+disagree, the code wins and this file is wrong. 2.8.0 through 2.21.1 (the auction-house watch, Decades' price file and order book, the guild undercut guard, the saved-file budget, Books, reset bulk buy, Invest, guild list sync, the reset live watch, one-item watch, cancel all undercut, Pulse filters, list scrolling, scan save, guild post prices, the full owned-auction list, the craft board's output count) are in `addon/DecadesMarket/README.md` and the Lua headers, not in the sections below. Section 27's reset rows include the 2.14.0 floor. Section 23.8 matches the 2.21.1 craft board.
 
 Written 2026-11-12 against 2.5.1; brought up to 2.7.0 on 2026-11-17 (sections 11, 19,
 24 and the new 27). Nothing in the code changed to produce it. It was not re-derived against 2.13.0.
@@ -1040,13 +1040,18 @@ Share of items with a lower `ln(m)`, over the whole market, and over the item's 
 
 ```
 cost = sum of m[material] * qty      (every material must have a price)
-net  = m[product] * 0.95 - cost
-net_per_unit = net / out_qty;  roi = net / cost
+n    = out_qty when out_qty > 0, else 1
+net  = m[product] * (1 - fee) * n - cost     fee is 0.05 unless --fee says otherwise
+net_per_unit = net / n;  roi = net / cost
 sorted by net_per_unit
 ```
 
-Note that `out_qty` does not multiply the sale price here. The addon's craft profit
-(section 14.1) does, and prices materials off the ladder.
+Same quantity rule as the addon's craft profit (section 14.1): every output is sold,
+then the reagent bill comes off. Materials here are still the plain minimum buyout,
+not the in-game ladder. Before 2.21.1 this line was `net = m[product] * 0.95 - cost`
+and `out_qty` only divided the result, so a recipe that makes several items was short
+by almost the whole reagent bill. A board written before that change is refreshed by
+the next `wowd` cycle.
 
 ### 23.9 Board fields that are always empty
 
