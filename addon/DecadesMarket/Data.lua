@@ -1555,35 +1555,209 @@ function Data.Categories(opts)
            list = catLast and catLast.list or {}, unknown = b.unknown, stale = catLast ~= nil }
 end
 
--- Data.CategoryItems(key, limit) -> the category's items ({id, price, pct}), biggest movers first,
+-- ---------------------------------------------------------------- filters (2.20.0)
+-- The same filters on every category. Gear is the case they were drawn for (level, armor
+-- or weapon type, quality); herbs and the rest use the same row.
+-- filter = { level = "any"|"1"|"20"|"40"|"60", type = "any"|"class:sub", quality = "any"|"0".."5",
+--            demand = "any"|"fast"|"some"|"none", signal = "any"|"buy"|"sell"|"either"|"quiet" }
+-- signals = Data.SignalSets(): { buy = { [id] = true }, sell = { [id] = true } }
+
+local faceCache = {}
+
+local function InstantFace(id)
+  local face = { classID = nil, sub = nil, typeName = nil }
+  pcall(function()
+    local api = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+    if type(api) ~= "function" then return end
+    local r = { api(id) }
+    if type(r[3]) == "string" and r[3] ~= "" then face.typeName = r[3] end
+    face.classID = tonumber(r[6])
+    face.sub = tonumber(r[7])
+  end)
+  return face
+end
+
+-- Data.ItemFace(id, withStats) -> { classID, sub, typeName, typeKey, ilvl, quality }
+-- withStats also reads the cached item (level and quality). An uncached item stays without them
+-- and is asked again a moment later; it is not dropped from an "any" filter.
+function Data.ItemFace(id, withStats)
+  id = tonumber(id)
+  if not id then return {} end
+  local face = faceCache[id]
+  if not face then
+    face = InstantFace(id)
+    if face.classID and face.sub then face.typeKey = face.classID .. ":" .. face.sub end
+    faceCache[id] = face
+  end
+  if withStats and face.ilvl == nil and face.quality == nil and (not face.asked or time() - face.asked >= 2) then
+    face.asked = time()
+    pcall(function()
+      local api = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+      if type(api) ~= "function" then return end
+      local r = { api(id) }
+      if r[1] == nil then return end
+      face.quality = tonumber(r[3])
+      face.ilvl = tonumber(r[4])
+    end)
+  end
+  return face
+end
+
+function Data.TypeLabel(face)
+  if type(face) ~= "table" then return "Type" end
+  if type(face.typeName) == "string" and face.typeName ~= "" and face.typeName ~= "Subclass" then return face.typeName end
+  if face.classID == 4 then return "Armor" end
+  if face.classID == 2 then return "Weapon" end
+  return face.typeName or "Type"
+end
+
+-- Buy: a sniper row, a shopping line at or under its cap, or a watch "below" that the price has hit.
+-- Sell: a watch "above" that the price has hit, or an auction of yours priced above the current price.
+function Data.SignalSets()
+  local buy, sell = {}, {}
+  local function price(id)
+    local p = Data.Price(id)
+    if p and p > 0 then return p end
+    return nil
+  end
+  local watch = ns.db and ns.db.watch
+  if type(watch) == "table" then
+    for id, w in pairs(watch) do
+      id = tonumber(id)
+      if id and type(w) == "table" then
+        local p = price(id)
+        if p and tonumber(w.below) and p <= w.below then buy[id] = true end
+        if p and tonumber(w.above) and p >= w.above then sell[id] = true end
+      end
+    end
+  end
+  local lists = ns.db and ns.db.tools and ns.db.tools.lists
+  if type(lists) == "table" then
+    for _, list in pairs(lists) do
+      if type(list) == "table" and type(list.items) == "table" then
+        for _, it in ipairs(list.items) do
+          local p = price(it.id)
+          if p and tonumber(it.max) and p <= it.max and (tonumber(it.qty) or 0) >= 1 then buy[it.id] = true end
+        end
+      end
+    end
+  end
+  local owned = ns.db and ns.db.tools and ns.db.tools.owned and ns.db.tools.owned.list
+  if type(owned) == "table" then
+    for _, a in ipairs(owned) do
+      local p = price(a.i)
+      if a.s ~= 1 and p and tonumber(a.u) and p < a.u then sell[a.i] = true end
+    end
+  end
+  if ns.Tools and ns.Tools.Sniper then
+    local ok, r = pcall(ns.Tools.Sniper, { limit = 80 })
+    if ok and type(r) == "table" and r.ok then
+      for _, row in ipairs(r.rows or {}) do if row.id then buy[row.id] = true end end
+    end
+  end
+  return { buy = buy, sell = sell }
+end
+
+local function LevelOk(band, ilvl)
+  if band == nil or band == "any" then return true end
+  if not ilvl then return false end
+  if band == "1" then return ilvl >= 1 and ilvl < 20 end
+  if band == "20" then return ilvl >= 20 and ilvl < 40 end
+  if band == "40" then return ilvl >= 40 and ilvl < 60 end
+  if band == "60" then return ilvl >= 60 end
+  return true
+end
+
+local function DemandBand(id)
+  local sr = Data.SellRate(id)
+  local g = sr and sr.grade or "none"
+  if g == "good" or g == "fair" then return "fast" end
+  if g == "low" then return "some" end
+  return "none"
+end
+
+-- Data.PassesFilter(it, filter, signals) -> true when the item stays
+function Data.PassesFilter(it, filter, signals)
+  if type(filter) ~= "table" or type(it) ~= "table" then return true end
+  local needStats = (filter.level and filter.level ~= "any") or (filter.quality and filter.quality ~= "any")
+  local needType = filter.type and filter.type ~= "any"
+  local face = (needStats or needType) and Data.ItemFace(it.id, needStats) or nil
+  if not LevelOk(filter.level, face and face.ilvl) then return false end
+  if needType and (not face or face.typeKey ~= filter.type) then return false end
+  if filter.quality and filter.quality ~= "any" then
+    if not face or tostring(face.quality) ~= tostring(filter.quality) then return false end
+  end
+  if filter.demand and filter.demand ~= "any" and DemandBand(it.id) ~= filter.demand then return false end
+  local sig = filter.signal
+  if sig and sig ~= "any" then
+    local buy = signals and signals.buy and signals.buy[it.id]
+    local sell = signals and signals.sell and signals.sell[it.id]
+    if sig == "buy" and not buy then return false end
+    if sig == "sell" and not sell then return false end
+    if sig == "either" and not (buy or sell) then return false end
+    if sig == "quiet" and (buy or sell) then return false end
+  end
+  return true
+end
+
+function Data.FilterItems(items, filter, signals)
+  local out = {}
+  for _, it in ipairs(items or {}) do
+    if Data.PassesFilter(it, filter, signals) then
+      local copy = { id = it.id, price = it.price, pct = it.pct, qty = it.qty, value = it.value, weight = it.weight }
+      if signals then
+        copy.buy = signals.buy and signals.buy[it.id] or nil
+        copy.sell = signals.sell and signals.sell[it.id] or nil
+      end
+      out[#out + 1] = copy
+    end
+  end
+  return out
+end
+
+-- Data.CategoryItems(key, limit, filter, signals) -> the category's items ({id, price, pct}), biggest movers first,
 -- from the latest finished (or in-progress stale) result. Empty for an unknown key.
-function Data.CategoryItems(key, limit)
+-- filter and signals (2.20.0) drop items before the limit. Omit them and every item is returned.
+function Data.CategoryItems(key, limit, filter, signals)
   local r = Data.Categories({ chunk = 0 })
   local out = {}
   limit = tonumber(limit) or 300
   for _, cat in ipairs(r.list or {}) do
     if cat.key == key then
-      for i = 1, math.min(#cat.items, limit) do
+      for i = 1, #cat.items do
         local it = cat.items[i]
-        out[i] = { id = it.id, price = it.price, pct = it.pct, qty = it.qty, value = it.value, weight = it.weight }
+        if Data.PassesFilter(it, filter, signals) then
+          local row = { id = it.id, price = it.price, pct = it.pct, qty = it.qty, value = it.value, weight = it.weight }
+          if signals then
+            row.buy = signals.buy and signals.buy[it.id] or nil
+            row.sell = signals.sell and signals.sell[it.id] or nil
+          end
+          out[#out + 1] = row
+          if #out >= limit then break end
+        end
       end
     end
   end
   return out
 end
 
--- Data.CategoryHeat(key, maxTiles) -> the category's items as heatmap tiles, largest weight
+-- Data.CategoryHeat(key, maxTiles, filter, signals) -> the category's items as heatmap tiles, largest weight
 -- first (the weight is the listed value, capped at the HEAT_CAP_Q quantile so one absurd price cannot own the map): { items = { {id, price, pct, qty, value, weight} }, rest = { count =, value =, pct = median move }
 -- or nil, total = listed value of the whole category }. Items past maxTiles are one aggregate tile.
 -- Same colour scale as the category tiles; the weight is the item's listed value (at least 1).
-function Data.CategoryHeat(key, maxTiles)
+function Data.CategoryHeat(key, maxTiles, filter, signals)
   maxTiles = math.floor(tonumber(maxTiles) or 60)
   local r = Data.Categories({ chunk = 0 })
-  local out = { items = {}, total = 0 }
+  local out = { items = {}, total = 0, matched = 0, seen = 0 }
   for _, cat in ipairs(r.list or {}) do
     if cat.key == key then
       local sorted = {}
-      for i = 1, #cat.items do sorted[i] = cat.items[i] end
+      out.seen = #cat.items
+      for i = 1, #cat.items do
+        local it = cat.items[i]
+        if Data.PassesFilter(it, filter, signals) then sorted[#sorted + 1] = it end
+      end
+      out.matched = #sorted
       table.sort(sorted, function(x, y)
         if (x.weight or 0) ~= (y.weight or 0) then return (x.weight or 0) > (y.weight or 0) end
         return x.id < y.id
@@ -1593,8 +1767,13 @@ function Data.CategoryHeat(key, maxTiles)
         local it = sorted[i]
         out.total = out.total + (it.weight or 0)
         if i <= maxTiles then
-          out.items[#out.items + 1] = { id = it.id, price = it.price, pct = it.pct, qty = it.qty, value = it.value,
-                                        weight = it.weight, capped = (it.weight or 0) < (it.value or 0) }
+          local row = { id = it.id, price = it.price, pct = it.pct, qty = it.qty, value = it.value,
+                        weight = it.weight, capped = (it.weight or 0) < (it.value or 0) }
+          if signals then
+            row.buy = signals.buy and signals.buy[it.id] or nil
+            row.sell = signals.sell and signals.sell[it.id] or nil
+          end
+          out.items[#out.items + 1] = row
         else
           restN = restN + 1
           restV = restV + (it.weight or 0)

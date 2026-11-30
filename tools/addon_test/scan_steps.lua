@@ -1606,6 +1606,68 @@ function M.display()
     no_window_error(mark)
   end)
 
+  step("2.20.0 pulse filters: level, type, quality, demand and buy or sell, on every category", function()
+    H.item_cache[5001] = true
+    local face = D.ItemFace(5001, true)
+    eq(face.ilvl, 60, "cached item level")
+    eq(face.quality, 5001 % 6)
+    eq(face.typeKey, "2:1", "weapon subclass is the type key")
+    local gear = D.CategoryItems("gear", 20)
+    eq(#gear, 1)
+    eq(#D.FilterItems(gear, { level = "60" }), 1, "level 60+ keeps the weapon")
+    eq(#D.FilterItems(gear, { level = "1" }), 0, "a low band drops it")
+    eq(#D.FilterItems(gear, { type = "2:1" }), 1)
+    eq(#D.FilterItems(gear, { type = "4:1" }), 0, "cloth armor is not this weapon")
+    eq(#D.FilterItems(gear, { quality = tostring(5001 % 6) }), 1)
+    local sr = D.SellRate(5001)
+    local band = "none"
+    if sr and (sr.grade == "good" or sr.grade == "fair") then band = "fast"
+    elseif sr and sr.grade == "low" then band = "some" end
+    eq(#D.FilterItems(gear, { demand = band }), 1, "the measured demand band keeps it")
+    eq(#D.FilterItems(gear, { demand = (band == "fast" and "none" or "fast") }), 0, "another demand band drops it")
+    local cloth = D.CategoryItems("cloth", 20)
+    eq(#D.FilterItems(cloth, { level = "any" }), 4, "any level keeps a category that is not gear")
+    eq(#D.FilterItems(cloth, { level = "60" }), 1, "only the cached cloth item has a level")
+    eq(#D.FilterItems(cloth, { level = "1" }), 0, "that cached level is 60, and the rest are unknown")
+    ns.db.watch = ns.db.watch or {}
+    ns.db.watch[5001] = { below = 1000000000 }
+    local sig = D.SignalSets()
+    check(sig.buy[5001], "a watch the price has reached is a buy")
+    local bought = D.FilterItems(gear, { signal = "buy" }, sig)
+    eq(#bought, 1); eq(bought[1].buy, true)
+    eq(#D.FilterItems(gear, { signal = "quiet" }, sig), 0)
+    ns.db.watch[5001] = nil
+    local mark = #H.chat
+    UI.Show("pulse"); H.advance(0.2)
+    local function labeled(tx)
+      return find_widgets(function(w)
+        return w.__.type == "Button" and w:IsVisible() and w.label and w.label:GetText() == tx
+      end)[1]
+    end
+    labeled("Categories"):Click(); H.advance(1)
+    local clothTile = find_widgets(function(w) return w.Fill and w.key == "cloth" and w:IsVisible() end)[1]
+    check(clothTile, "cloth tile")
+    clothTile:Click(); H.advance(0.3)
+    no_window_error(mark)
+    check(labeled("Level: any") and labeled("Type: any") and labeled("Quality: any") and labeled("Demand: any") and labeled("Signals: any"), "five filters on the drill")
+    labeled("List"):Click(); H.advance(0.2)
+    labeled("Level: any"):Click(); H.advance(0.2)
+    check(labeled("Level: 1-19"), "level cycles")
+    local rows = find_widgets(function(w) return w.arrow and w.range and w.id and w:IsVisible() end)
+    eq(#rows, 0, "uncached cloth drops out of a level band")
+    for _ = 1, 4 do
+      local b = find_widgets(function(w)
+        return w.__.type == "Button" and w:IsVisible() and w.label and (w.label:GetText() or ""):sub(1, 6) == "Level:"
+      end)[1]
+      b:Click()
+    end
+    H.advance(0.2)
+    check(labeled("Level: any"), "level is back to any")
+    rows = find_widgets(function(w) return w.arrow and w.range and w.id and w:IsVisible() end)
+    check(#rows >= 4, "the cloth items are listed again")
+    no_window_error(mark)
+  end)
+
 
   -- ---------------------------------------------------------------- the heatmap
   step("heatmap: treemap layout is exact, in bounds, non-overlapping, deterministic and order independent", function()

@@ -1474,7 +1474,8 @@ local ALIAS = { ledger = "auctions", resets = "reset", snipe = "sniper", list = 
 	invest = "invest", investments = "invest" }
 
 local state = { tab = "pulse", detail = nil, watchSel = nil, moversSource = "live", boardView = "movers",
-	pulseView = "over", catSel = nil, catMode = "map" }
+	pulseView = "over", catSel = nil, catMode = "map",
+	catFilter = { level = "any", type = "any", quality = "any", demand = "any", signal = "any" } }
 UI.state = state
 local win, hdr, body, card, rail
 local pages = {}
@@ -1654,7 +1655,12 @@ UI.HELP.ui = {
 		pulse_cats = { title = "Categories", text = "A heatmap of item categories: how much is listed in each and how its median price moved against earlier days." },
 		cats_back = { title = "Back to the categories", text = "Returns to the map of all categories." },
 		cats_map = { title = "Map view", text = "Shows this category's items as a heatmap: tile area is the value listed, colour is the price change." },
-		cats_list = { title = "List view", text = "Shows this category's items as a sortable-by-price list with price, change, range and a 7-day sparkline." },
+		cats_list = { title = "List view", text = "Shows this category's items as a sortable-by-price list with price, change, range and a 7-day sparkline. The filters above it apply here too." },
+		filt_level = { title = "Level", text = "Keeps items in an item-level band: 1 to 19, 20 to 39, 40 to 59, or 60 and above. Any leaves the level alone. An item the client has not cached yet drops out of a band until its level is known. The same control is on every category; gear is where the bands separate the most." },
+		filt_type = { title = "Type", text = "Keeps one item type inside the category: cloth, leather, a weapon type, a herb, and so on, from what the client calls that item. Any shows every type. The choices are the types actually in this category." },
+		filt_quality = { title = "Quality", text = "Keeps one rarity: poor, common, uncommon, rare, epic or legendary. Any shows every quality. An item the client has not cached yet drops out of a chosen quality until that is known." },
+		filt_demand = { title = "Demand", text = "Keeps items by measured sales. Fast is a fair or good sell-through, some is a little evidence, none is no measured sales. Any leaves demand alone." },
+		filt_signal = { title = "Buy and sell", text = "Keeps items that are showing a buy, a sell, either, or neither. A buy is a sniper row, a shopping line at or under its cap, or a watch price the market has fallen to. A sell is a watch price the market has reached, or an auction of yours now above the current price. The mark is printed on the row and the tile." },
 		legend = { title = "Reading the heatmap", text = "Tile area is the value listed on the auction house (units times price). Tile colour is the change against earlier days: deep red falling, grey no change or no data, deep green rising. The colour stops getting stronger at the ends of the scale, so one extreme outlier cannot wash out the rest. This is the one place in the window with strong colour fills." },
 		live = { title = "Live movers", text = "Movers worked out here from your own recorded scan days: the latest day against the one before it, on market price where known. It needs two scan days. It costs nothing." },
 		pipeline = { title = "Pipeline board", text = "The board made by the Python tools on your computer from your dumps (movers, flips, squeezes). It is only as new as the file BoardData.lua in the addon folder; the header line says when it was generated." },
@@ -2352,9 +2358,44 @@ local function buildPulse(page)
 	P.drillListBtn:SetPoint("TOPRIGHT", drill, "TOPRIGHT", -2, -28)
 	P.drillMapBtn = button(drill, "Map", 52, 22, function() state.catMode = "map" UI.Refresh(true) end, nil, "ui:cats_map")
 	P.drillMapBtn:SetPoint("RIGHT", P.drillListBtn, "LEFT", -6, 0)
+	-- One filter row for every category. Gear is the awkward case (level, armor type, quality);
+	-- the same buttons narrow herbs, ore and the rest.
+	local function cycleFilter(key, options)
+		local cur = state.catFilter[key] or "any"
+		local i = 1
+		for n, o in ipairs(options) do if o[1] == cur then i = n break end end
+		state.catFilter[key] = options[(i % #options) + 1][1]
+		UI.Refresh(true)
+	end
+	local LEVEL_OPTS = { { "any", "Level: any" }, { "1", "Level: 1-19" }, { "20", "Level: 20-39" }, { "40", "Level: 40-59" }, { "60", "Level: 60+" } }
+	local QUAL_OPTS = { { "any", "Quality: any" }, { "0", "Quality: poor" }, { "1", "Quality: common" }, { "2", "Quality: uncommon" }, { "3", "Quality: rare" }, { "4", "Quality: epic" }, { "5", "Quality: legendary" } }
+	local DEMAND_OPTS = { { "any", "Demand: any" }, { "fast", "Demand: fast" }, { "some", "Demand: some" }, { "none", "Demand: none" } }
+	local SIGNAL_OPTS = { { "any", "Signals: any" }, { "buy", "Signals: buy" }, { "sell", "Signals: sell" }, { "either", "Signals: either" }, { "quiet", "Signals: none" } }
+	P.fLevel = button(drill, "Level: any", 108, 20, function() cycleFilter("level", LEVEL_OPTS) end, nil, "ui:filt_level")
+	P.fLevel:SetPoint("TOPLEFT", drill, "TOPLEFT", 0, -54)
+	P.fType = button(drill, "Type: any", 130, 20, function()
+		local opts = { { "any", "Type: any" } }
+		local seen, items = {}, dcall("CategoryItems", state.catSel, 10000) or {}
+		for _, it in ipairs(items) do
+			local face = dcall("ItemFace", it.id, false)
+			if type(face) == "table" and face.typeKey and not seen[face.typeKey] then
+				seen[face.typeKey] = true
+				opts[#opts + 1] = { face.typeKey, "Type: " .. (dcall("TypeLabel", face) or "Type") }
+			end
+		end
+		table.sort(opts, function(a, b) if a[1] == "any" then return true end if b[1] == "any" then return false end return a[2] < b[2] end)
+		cycleFilter("type", opts)
+	end, nil, "ui:filt_type")
+	P.fType:SetPoint("LEFT", P.fLevel, "RIGHT", 6, 0)
+	P.fQuality = button(drill, "Quality: any", 130, 20, function() cycleFilter("quality", QUAL_OPTS) end, nil, "ui:filt_quality")
+	P.fQuality:SetPoint("LEFT", P.fType, "RIGHT", 6, 0)
+	P.fDemand = button(drill, "Demand: any", 118, 20, function() cycleFilter("demand", DEMAND_OPTS) end, nil, "ui:filt_demand")
+	P.fDemand:SetPoint("LEFT", P.fQuality, "RIGHT", 6, 0)
+	P.fSignal = button(drill, "Signals: any", 118, 20, function() cycleFilter("signal", SIGNAL_OPTS) end, nil, "ui:filt_signal")
+	P.fSignal:SetPoint("LEFT", P.fDemand, "RIGHT", 6, 0)
 	P.itemHeat = CreateFrame("Frame", nil, drill)
-	P.itemHeat:SetSize(HEAT_W, HEAT_H - 28)
-	P.itemHeat:SetPoint("TOPLEFT", drill, "TOPLEFT", 0, -(HEAT_TOP + 28))
+	P.itemHeat:SetSize(HEAT_W, HEAT_H - 54)
+	P.itemHeat:SetPoint("TOPLEFT", drill, "TOPLEFT", 0, -(HEAT_TOP + 54))
 	P.itemTiles = {}
 	for i = 1, HEAT.MAX_ITEM_TILES + 1 do
 		P.itemTiles[i] = newHeatTile(P.itemHeat, function(tile)
@@ -2369,14 +2410,22 @@ local function buildPulse(page)
 	end
 	P.itemLegend = newHeatLegend(drill)
 	P.itemLegend:SetPoint("TOPLEFT", drill, "TOPLEFT", 0, -(HEAT_TOP + HEAT_H + 6))
-	P.drillList = newList(drill, 736, 300, 22, {
+	P.drillList = newList(drill, 736, 270, 22, {
 		fill = function(row, it)
 			setItem(row, it.id)
+			local tag = (it.buy and "BUY" or "") .. ((it.buy and it.sell) and "  " or "") .. (it.sell and "SELL" or "")
+			if tag ~= "" then row.name:SetText((row.name:GetText() or "") .. "  " .. paint(it.buy and K.green or K.gold, tag)) end
 			row.c[1]:SetText(money(it.price))
 			row.c[2]:SetText(pct(it.pct))
 		end,
 	})
-	P.drillList.frame:SetPoint("TOPLEFT", drill, "TOPLEFT", 0, -78)
+	P.drillList.frame:SetPoint("TOPLEFT", drill, "TOPLEFT", 0, -104)
+	P.drillEmpty = fs(drill, 11, K.muted, "CENTER")
+	P.drillEmpty:SetPoint("CENTER", drill, "CENTER", 0, 10)
+	P.drillEmpty:SetWidth(460)
+	P.drillEmpty:SetWordWrap(true)
+	P.drillEmpty:SetMaxLines(4)
+	P.drillEmpty:Hide()
 	P.drillList:SetLayout(CAT_LAYOUT)
 	P.drillList:SetEmpty("Nothing in this category", "None of the priced items belongs here yet.")
 	return P
@@ -2495,12 +2544,41 @@ local function heatItemTip(it)
 	lines[#lines + 1] = it.pct and format("%s against its earlier days", plainPct(it.pct)) or "No change to show: one recorded day so far."
 	lines[#lines + 1] = format("%s each, %s listed: %s", plainMoney(it.price) ~= "" and plainMoney(it.price) or "0c", commas(it.qty or 0), fmtValue(it.value))
 	if it.capped then lines[#lines + 1] = "Drawn smaller than its listed value: an extreme price would otherwise take over the map." end
+	if it.buy or it.sell then
+		local tag = (it.buy and "BUY" or "") .. ((it.buy and it.sell) and " and " or "") .. (it.sell and "SELL" or "")
+		lines[#lines + 1] = tag .. " is showing."
+	end
 	lines[#lines + 1] = "Click for the item card."
 	return lines
 end
 
+local function signalFoot(it)
+	if it.buy and it.sell then return "BUY  SELL" end
+	if it.buy then return "BUY" end
+	if it.sell then return "SELL" end
+	return ""
+end
+
+local function filterLabel(options, key)
+	local cur = state.catFilter[key] or "any"
+	if cur == "any" and key == "type" then return "Type: any" end
+	if type(options) == "table" then
+		for _, o in ipairs(options) do if o[1] == cur then return o[2] end end
+	end
+	if key == "type" and cur ~= "any" then
+		local items = dcall("CategoryItems", state.catSel, 10000) or {}
+		for _, it in ipairs(items) do
+			local face = dcall("ItemFace", it.id, false)
+			if type(face) == "table" and face.typeKey == cur then return "Type: " .. (dcall("TypeLabel", face) or cur) end
+		end
+		return "Type: " .. cur
+	end
+	return cur
+end
+
 local function paintItemMap(P, sel, selCat)
-	local heat = dcall("CategoryHeat", sel, HEAT.MAX_ITEM_TILES)
+	local filt, sig = state.catFilter, dcall("SignalSets")
+	local heat = dcall("CategoryHeat", sel, HEAT.MAX_ITEM_TILES, filt, sig)
 	if type(heat) ~= "table" then heat = { items = {} } end
 	local entries, byKey, anyPct = {}, {}, false
 	for _, it in ipairs(heat.items) do
@@ -2512,7 +2590,7 @@ local function paintItemMap(P, sel, selCat)
 		entries[#entries + 1] = { key = "rest", weight = heat.rest.weight }
 		if heat.rest.pct then anyPct = true end
 	end
-	local rects = UI.Treemap(entries, 0, 0, HEAT_W, HEAT_H - 28)
+	local rects = UI.Treemap(entries, 0, 0, HEAT_W, HEAT_H - 54)
 	for i = 1, #P.itemTiles do
 		local r, tile = rects[i], P.itemTiles[i]
 		if r and r.key == "rest" then
@@ -2523,7 +2601,7 @@ local function paintItemMap(P, sel, selCat)
 		elseif r and byKey[r.key] then
 			local it = byKey[r.key]
 			tile:Fill({ key = it.id, rect = r, name = (itemInfo(it.id)) or ("item " .. tostring(it.id)), pct = it.pct,
-				bound = HEAT.itemBound, tip = heatItemTip(it) })
+				bound = HEAT.itemBound, foot = signalFoot(it), tip = heatItemTip(it) })
 		else
 			tile:Clear()
 		end
@@ -2567,18 +2645,48 @@ local function paintCategories(P)
 		local asList = state.catMode == "list"
 		P.drillMapBtn:SetActive(not asList)
 		P.drillListBtn:SetActive(asList)
+		local filt, sig = state.catFilter, dcall("SignalSets")
+		local LEVEL_LABEL = { any = "Level: any", ["1"] = "Level: 1-19", ["20"] = "Level: 20-39", ["40"] = "Level: 40-59", ["60"] = "Level: 60+" }
+		local QUAL_LABEL = { any = "Quality: any", ["0"] = "Quality: poor", ["1"] = "Quality: common", ["2"] = "Quality: uncommon", ["3"] = "Quality: rare", ["4"] = "Quality: epic", ["5"] = "Quality: legendary" }
+		local DEMAND_LABEL = { any = "Demand: any", fast = "Demand: fast", some = "Demand: some", none = "Demand: none" }
+		local SIGNAL_LABEL = { any = "Signals: any", buy = "Signals: buy", sell = "Signals: sell", either = "Signals: either", quiet = "Signals: none" }
+		P.fLevel.label:SetText(LEVEL_LABEL[filt.level] or "Level: any")
+		P.fType.label:SetText(filterLabel(nil, "type"))
+		P.fQuality.label:SetText(QUAL_LABEL[filt.quality] or "Quality: any")
+		P.fDemand.label:SetText(DEMAND_LABEL[filt.demand] or "Demand: any")
+		P.fSignal.label:SetText(SIGNAL_LABEL[filt.signal] or "Signals: any")
+		local shown = dcall("CategoryItems", sel, 10000, filt, sig) or {}
+		local allN = dcall("CategoryItems", sel, 10000) or {}
+		P.viewNote:SetText(format("%s of %s items. Filters apply in the list and the map, on every category.", commas(#shown), commas(#allN)))
+		local none = #shown == 0
 		if asList then
+			if P.drillEmpty then P.drillEmpty:Hide() end
 			P.itemHeat:Hide()
 			P.itemLegend:Hide()
 			for i = 1, #P.itemTiles do P.itemTiles[i]:Clear() end
 			P.drillList.frame:Show()
-			P.drillList:SetItems(dcall("CategoryItems", sel, 300) or {})
+			if none then
+				P.drillList:SetEmpty("Nothing matches", "Click a filter to widen it. Any on each one shows the whole category.")
+				P.drillList:SetItems({})
+			else
+				P.drillList:SetEmpty("", "")
+				P.drillList:SetItems(shown)
+			end
 		else
 			P.drillList.frame:Hide()
 			P.itemHeat:Show()
 			P.itemLegend:Show()
 			local anyPct = paintItemMap(P, sel, selCat)
 			P.itemLegend:Set(HEAT.itemBound, (not anyPct) and THIN_TEXT or nil, "Area = value listed. Click a tile for the item.")
+			if none then
+				P.itemLegend:Hide()
+				if P.drillEmpty then
+					P.drillEmpty:SetText("Nothing matches these filters. Level, type, quality, demand and buy or sell marks apply to every category. Gear is only where level and type separate the most.")
+					P.drillEmpty:Show()
+				end
+			elseif P.drillEmpty then
+				P.drillEmpty:Hide()
+			end
 		end
 		return
 	end

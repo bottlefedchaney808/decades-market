@@ -1,4 +1,4 @@
-# Decades Market 2.18.0
+# Decades Market 2.20.0
 
 This folder is the live addon in `bottlefedchaney808/decades-market`. Commits before the 2.13.0 publish were handoff markdown through 2.7.0. `backups/game-20261127-2.12.4` is the newest full addon copy before 2.13.0. SavedVariables and `out/wow_market.db` are not in git.
 
@@ -138,6 +138,16 @@ A page for what is rising and worth sitting on. It is our own reading of the gui
 - A buy needs the rise (about 8%) and more than one sign that buyers want it: several up steps, the rise holding across windows, measured sales, or listings thinning. The line says how many to buy and the highest price.
 - **A leap, a one-seller wall, or a spike into growing supply is not a buy.** Show setups lists those as don't buy.
 - **Buy** opens the Buy panel. Gold, the cap, your own listings, item versions and Confirm are unchanged. **Watch** alerts at the buy price and at the target.
+
+## Pulse filters (2.20.0)
+
+On a category, in the list and on the map, five filters narrow the items. They are the same on every category. Gear is where level and type do the most work; herbs, ore and the rest use the same buttons.
+
+- **Level:** any, 1-19, 20-39, 40-59, or 60+. An item the client has not cached yet stays out of a band until its level is known.
+- **Type:** any, or one type that is actually in this category (cloth, leather, a weapon, and so on).
+- **Quality:** any, poor, common, uncommon, rare, epic, or legendary.
+- **Demand:** any, fast (fair or good sell-through), some, or none.
+- **Signals:** any, buy, sell, either, or none. A buy is a sniper row, a shopping line at or under its cap, or a watch the price has fallen to. A sell is a watch the price has reached, or an auction of yours now above the current price. BUY and SELL are printed on the row and the tile.
 
 ## Reset live, and cancel every undercut (2.17.0, one item in 2.18.0)
 
