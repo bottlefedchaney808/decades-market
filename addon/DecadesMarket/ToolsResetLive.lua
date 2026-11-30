@@ -1,18 +1,20 @@
--- ToolsResetLive.lua -- 2.17.0. After a reset buy and the post that follows, watch that price.
+-- ToolsResetLive.lua -- 2.17.0, one item in 2.18.0. Watch a single reset so a cheaper listing is said at once.
 --
 -- Live Sniper already sweeps the whole browse list. A second sweep would fight it, so this one searches
--- only the items a reset is defending, one at a time, and waits while Live Sniper is reading the house.
--- It stands aside for a scan, a post, a cancel, a purchase, the Buy panel, a seller look-up and a busy
--- house, the same way Live Sniper does. It never buys, posts or cancels.
+-- only the item being watched, and waits while Live Sniper is reading the house. It stands aside for a
+-- scan, a post, a cancel, a purchase, the Buy panel, a seller look-up and a busy house. It never buys,
+-- posts or cancels.
 --
--- A reset is a Buy panel purchase whose source is "reset" (Only, Up to, or Buy out). The post that
--- follows within six hours, through the Post page's own check, is the price to defend. A cheaper listing
--- that is not yours is said once, until that price changes.
+-- Pick the item with Watch live on its reset (or /dm resetlive <item>). One item only: picking another
+-- replaces it. If you already have it listed, that price is the floor. Otherwise the re-list price you
+-- pass is. A reset buy and the post that follows also become this one watch. A cheaper listing that is
+-- not yours is said once, until that price changes.
 --
 -- Tools.ResetLiveSet(on) -> { ok, on } | Fail("noapi")
--- Tools.ResetLiveState() -> { on, phase, why, whyText, posts, armed }
+-- Tools.ResetLiveWatch(id, unit) -> { ok, id, unit, watching } | Fail
+-- Tools.ResetLiveState() -> { on, phase, why, whyText, posts, armed, focus, unit, name }
 -- Tools.ResetLiveNoteBuy(id) / ResetLiveNotePost(id, unit, qty) / ResetLiveConsider(id, rows)
--- /dm resetlive [on|off]
+-- /dm resetlive [on|off|<item>]
 local ADDON, ns = ...
 local Tools = ns.Tools
 local I, K = Tools.I, Tools.K
@@ -66,6 +68,37 @@ local function Ids(t)
   return out
 end
 
+local function FocusId()
+  local st = I.State()
+  local t = st and st.resetFocus
+  if type(t) ~= "table" then return nil end
+  return ns.Util.ItemID(t[I.Realm()])
+end
+
+local function SetFocus(id)
+  local st = I.State()
+  if not st then return end
+  if type(st.resetFocus) ~= "table" then st.resetFocus = {} end
+  st.resetFocus[I.Realm()] = id
+end
+
+-- one watch: every other defended post is dropped
+local function Only(posts, id)
+  for k in pairs(posts) do if k ~= id then posts[k] = nil end end
+end
+
+-- the player's own listed unit price, when the house has handed the auctions over
+local function OwnPrice(id)
+  local st = I.State()
+  local list = st and st.owned and st.owned.list
+  local best
+  if type(list) ~= "table" then return nil end
+  for _, a in ipairs(list) do
+    if a.i == id and a.s ~= 1 and tonumber(a.u) and a.u > 0 and (not best or a.u < best) then best = a.u end
+  end
+  return best
+end
+
 -- a reset buy finished: the next post of this item, within six hours, is the one to defend
 function Tools.ResetLiveNoteBuy(id)
   id = ns.Util.ItemID(id)
@@ -87,6 +120,7 @@ function Tools.ResetLiveNotePost(id, unit, qty)
   local fresh = when and (time() - when) <= ARM_SECONDS
   if not fresh and not posts[id] then return false end
   local prev = posts[id]
+  Only(posts, id)
   posts[id] = {
     unit = unit,
     qty = math.max(1, math.floor(tonumber(qty) or 1)),
@@ -94,8 +128,46 @@ function Tools.ResetLiveNotePost(id, unit, qty)
     seen = prev and prev.unit == unit and prev.seen or nil,
   }
   armed[id] = nil
+  SetFocus(id)
   Changed()
   return true
+end
+
+-- Tools.ResetLiveWatch(id, unit) -> pin this one item. Click the same item again to stop.
+--   unit is the re-list price to defend when you have no auction of your own up.
+--   Turns Live on. Sends nothing to the auction house except the later search.
+function Tools.ResetLiveWatch(id, unit)
+  id = ns.Util.ItemID(id)
+  if not id then return I.Fail("noitem") end
+  local posts = Bag("resetPosts")
+  if not posts then return I.Fail("nodb") end
+  if FocusId() == id and posts[id] then
+    posts[id] = nil
+    SetFocus(nil)
+    Changed()
+    return { ok = true, id = id, watching = false }
+  end
+  local own = OwnPrice(id)
+  unit = (own and own > 0) and own or math.floor(tonumber(unit) or 0)
+  if unit < 1 then
+    local f = I.Fail("badprice")
+    f.reason = "No price to defend. Open the item on Resets and click Watch live, or list it first."
+    return f
+  end
+  local armed = Bag("resetArmed")
+  if armed then for k in pairs(armed) do armed[k] = nil end end
+  Only(posts, id)
+  posts[id] = { unit = unit, qty = 1, at = time(), seen = nil }
+  SetFocus(id)
+  local on = Tools.ResetLiveSet(true)
+  if not on.ok then
+    posts[id] = nil
+    SetFocus(nil)
+    return on
+  end
+  Changed()
+  ns.Print(string.format("Watching %s at %s. A cheaper listing will be said here.", I.Name(id), I.Money(unit)))
+  return { ok = true, id = id, unit = unit, watching = true, on = true }
 end
 
 local function Alert()
@@ -143,7 +215,7 @@ local WHY = {
   throttled = "the auction house is busy",
   sniper = "Live Sniper is reading the auction house",
   budget = "leaving searches for the Buy panel",
-  none = "watching; no reset has been posted yet",
+  none = "watching; pick one item with Watch live",
   waiting = "a reset was bought; post it and this watches that price",
   noapi = "this client cannot search the auction house",
 }
@@ -242,7 +314,8 @@ Tick = function()
     return
   end
   local posts = Bag("resetPosts") or {}
-  local ids = Ids(posts)
+  local focus = FocusId()
+  local ids = (focus and posts[focus]) and { focus } or Ids(posts)
   if #ids == 0 then
     local armed = Bag("resetArmed")
     Pause(FreshArmed(armed) > 0 and "waiting" or "none")
@@ -300,16 +373,19 @@ end
 function Tools.ResetLiveState()
   local posts = Bag("resetPosts")
   local armed = Bag("resetArmed")
+  local focus = FocusId()
+  local post = focus and posts and posts[focus]
   local text
   if not R.on then text = "off"
   elseif R.phase == "checking" then text = "checking " .. I.Name(R.checking and R.checking.id or 0)
-  elseif R.phase == "resting" then text = "watching " .. Count(posts) .. " reset" .. (Count(posts) == 1 and "" or "s")
+  elseif R.phase == "resting" then text = focus and ("watching " .. I.Name(focus)) or ("watching " .. Count(posts) .. " reset" .. (Count(posts) == 1 and "" or "s"))
   elseif R.phase == "paused" then
     text = WHY[R.why or ""] or "waiting"
     if R.why == "foreign" then text = string.format(text, R.extra or "another request") end
   else text = R.phase end
   return { on = R.on, phase = R.phase, why = R.why, whyText = text, posts = Count(posts), armed = FreshArmed(armed),
-           checking = R.checking and R.checking.id or nil }
+           checking = R.checking and R.checking.id or nil, focus = focus, unit = post and post.unit or nil,
+           name = focus and I.Name(focus) or nil }
 end
 
 I.Slash("resetlive", function(rest)
@@ -317,8 +393,19 @@ I.Slash("resetlive", function(rest)
   if w == "on" or w == "off" then
     local r = Tools.ResetLiveSet(w == "on")
     if not r.ok then ns.Print(r.reason) return end
+  elseif rest and rest:match("%S") then
+    local id = I.ParseItem(rest)
+    if not id then ns.Print("Unknown item. Use an item link, or open it on Resets and click Watch live.") return end
+    local r = Tools.ResetLiveWatch(id)
+    if not r.ok then ns.Print(r.reason) return end
+    if not r.watching then ns.Print("Stopped watching " .. I.Name(id) .. ".") return end
   end
   local s = Tools.ResetLiveState()
-  ns.Print(string.format("Reset live: %s. %d post%s being watched. /dm resetlive on|off",
-    s.whyText, s.posts, s.posts == 1 and "" or "s"))
-end, "resetlive on|off - after you reset a market and post it, say when someone lists cheaper")
+  local line = "Reset live: " .. s.whyText .. "."
+  if s.focus and s.unit then
+    line = line .. string.format(" Watching %s at %s.", s.name or I.Name(s.focus), I.Money(s.unit))
+  else
+    line = line .. " No item picked."
+  end
+  ns.Print(line .. " /dm resetlive on|off, or /dm resetlive <item>")
+end, "resetlive on|off|<item> - watch one reset and say when someone lists cheaper")

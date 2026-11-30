@@ -126,6 +126,19 @@ local function buildDetail(P, page)
 		openResetBuy(row, chosen(P, row), "through")
 	end, true, "buy:open")
 	D.buy:SetPoint("RIGHT", D.watch, "LEFT", -6, 0)
+	D.liveItem = button(D, "Watch live", 100, 22, function()
+		local row = P.selRow
+		if not row then return end
+		local c = chosen(P, row)
+		local r = TK.call("ResetLiveWatch", row.id, c and c.relist)
+		if type(r) ~= "table" or not r.ok then
+			D.msg:SetTextColor(K.red[1], K.red[2], K.red[3], 1)
+			D.msg:SetText(type(r) == "table" and r.reason or "Live watch is not available.")
+			return
+		end
+		UI.Refresh(true)
+	end, true, "reset:liveitem")
+	D.liveItem:SetPoint("RIGHT", D.buy, "LEFT", -6, 0)
 	D.icon = D:CreateTexture(nil, "ARTWORK")
 	D.icon:SetSize(30, 30)
 	D.icon:SetPoint("TOPLEFT", D, "TOPLEFT", 0, -30)
@@ -363,6 +376,16 @@ local function paintDetail(P, row, res, mode)
 	D.chipEvid:Set(string.upper(row.rank.evidence), EVID_COL[row.rank.evidence])
 	D.chipEvid:SetWidth(84)
 	D.msg:SetText("")
+	local live = TK.call("ResetLiveState")
+	local watching = type(live) == "table" and live.on and live.focus == row.id
+	if D.liveItem then
+		D.liveItem.label:SetText(watching and "Watching" or "Watch live")
+		D.liveItem:SetActive(watching and true or false)
+	end
+	if watching and live.unit then
+		D.msg:SetTextColor(K.green[1], K.green[2], K.green[3], 1)
+		D.msg:SetText("Watching this reset at " .. TK.plainMoney(live.unit) .. ". A cheaper listing is said in chat.")
+	end
 	local noWatch = not (ns.Watch and ns.Watch.Add)
 	D.watch:SetWhy(noWatch, "nowatch")
 	local b, h = row.book, row.history

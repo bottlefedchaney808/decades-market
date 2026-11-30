@@ -532,7 +532,11 @@ Tools.HELP = {
       },
       live = {
         title = "Live",
-        text = "Watches the auction house while it is open, the same way Live Sniper does, but only for a market you just reset. After you buy through a reset and post the stock, a cheaper listing is said once in chat, with a sound. It never buys and never posts. It waits while a scan, a post, a cancel, a purchase, or Live Sniper is using the house.",
+        text = "Watches one reset while the auction house is open, the same way Live Sniper watches the house, but only that item. Pick the item with Watch live. A listing cheaper than the price you are defending is said once in chat, with a sound. It never buys and never posts. It waits while a scan, a post, a cancel, a purchase, or Live Sniper is using the house.",
+      },
+      liveitem = {
+        title = "Watch live",
+        text = "Watches this one item, and no other. If you already have it listed, that auction's price is the one defended. Otherwise the re-list price of the depth you picked is. Live turns on. A cheaper listing is said once in chat, with a sound. Click again to stop watching it. Nothing is bought, posted, or cancelled.",
       },
     },
     columns = {
@@ -672,7 +676,8 @@ local DEFAULTS = {
   listSeen = {},       -- [realm][listName] = signature of the last announced "buy now" state
   resetWatch = {},     -- [itemID] = { price =, t = }
   resetArmed = {},     -- [realm][itemID] = when a reset buy finished, waiting for the re-list
-  resetPosts = {},     -- [realm][itemID] = { unit, qty, at, seen } the post a reset is defending
+  resetPosts = {},     -- [realm][itemID] = { unit, qty, at, seen } the one post a reset live watch is defending
+  resetFocus = {},     -- [realm] = itemID the live watch is following (one item)
   postLog = {},        -- [realm] = array of posts made through the Post page (ToolsPost.lua)
   cancelLog = {},      -- [realm] = array of cancels made from My auctions (ToolsPost.lua)
   buyLog = {},         -- [realm] = array of purchases made through the Buy panel (ToolsBuy.lua)

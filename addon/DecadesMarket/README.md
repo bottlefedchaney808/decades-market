@@ -1,4 +1,4 @@
-# Decades Market 2.17.0
+# Decades Market 2.18.0
 
 This folder is the live addon in `bottlefedchaney808/decades-market`. Commits before the 2.13.0 publish were handoff markdown through 2.7.0. `backups/game-20261127-2.12.4` is the newest full addon copy before 2.13.0. SavedVariables and `out/wow_market.db` are not in git.
 
@@ -53,7 +53,7 @@ pcall-guarded: a missing API degrades one feature, it does not raise.
 | `/dm perf start [label]`, `stop`, `report [a b]`, `list`, `clear` | a before-and-after meter: frame times and hitches, and Polestar's and this addon's share of each frame and memory |
 | `/dm ahwatch` | the last 20 auction-house requests, whoever sent them (this addon, another addon, the game's own frame), and whether each was answered; the searches left this minute |
 | `/dm live on\|off` | Live Sniper (2.10.0): reads the auction house again and again while it is open and puts cheap listings at the top of the Sniper page; `/dm live` alone says what it is doing |
-| `/dm resetlive on\|off` | after a reset buy and the post that follows, say when someone lists cheaper (2.17.0) |
+| `/dm resetlive on\|off` or `/dm resetlive <item>` | watch one reset and say when someone lists cheaper (2.18.0) |
 | `/dm decades`, `/dm decades share on\|off`, `/dm decades outbox on\|off` | what this addon exchanges with the Decades app and the guild (2.11.0), plus Decades GuildOps' price file and the guild order book (2.12.0) |
 | `/dm sync` | guild needs, the watchlist and their buy list, kept with ours (2.16.0) |
 | `/dm notices on\|off` | a chat line when one of your auctions sells or expires (off by default) |
@@ -139,9 +139,9 @@ A page for what is rising and worth sitting on. It is our own reading of the gui
 - **A leap, a one-seller wall, or a spike into growing supply is not a buy.** Show setups lists those as don't buy.
 - **Buy** opens the Buy panel. Gold, the cap, your own listings, item versions and Confirm are unchanged. **Watch** alerts at the buy price and at the target.
 
-## Reset live, and cancel every undercut (2.17.0)
+## Reset live, and cancel every undercut (2.17.0, one item in 2.18.0)
 
-- **Live** on the Resets page, or `/dm resetlive on`, watches a market after you reset it. A reset buy through the Buy panel, then a post of that item, is the price it defends. A cheaper listing is said once in chat, with a sound, until that price changes. It searches those items one at a time and waits while Live Sniper, a scan, a post, a cancel, or a purchase is using the house. It never buys and never posts. The Buy panel and the Post page keep their own checks.
+- **Watch live** on a reset's detail pins that one item. If you already have it listed, that price is the one defended. Otherwise it is the re-list price of the depth you picked. Live turns on. A cheaper listing is said once in chat, with a sound, until that price changes. Click Watching to stop. `/dm resetlive <item>` does the same when you already have the item listed. Picking another item replaces the first. It searches only that item and waits while Live Sniper, a scan, a post, a cancel, or a purchase is using the house. It never buys and never posts. The Buy panel and the Post page keep their own checks.
 - **Cancel all** on My auctions cancels every auction of yours that is no longer the cheapest. The first click states how many and what the fees add up to. The second click sends them one at a time, each through the same cancel check as the x button. Auctions that are still the cheapest stay listed.
 
 ## Resets: buy a price level (2.14.0)
