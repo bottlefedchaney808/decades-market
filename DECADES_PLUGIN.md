@@ -1,6 +1,6 @@
 # Decades Market → Decades plugin module — data contract v1
 
-**Current tree: addon 2.13.0** at `addon/DecadesMarket/` in this repository. Commits before the 2.13.0 publish were handoff markdown through 2.7.0. `out/decades/` is generated on the machine that runs the watcher and is not committed; `addon/DecadesMarket/BoardData.lua` is the board shipped with the addon.
+**Current tree: addon 2.21.1** at `addon/DecadesMarket/` in this repository. The Decades GM note for this tag is `HANDOFF_2.21.1.md`. Commits before the 2.13.0 publish were handoff markdown through 2.7.0. `out/decades/` is generated on the machine that runs the watcher and is not committed; `addon/DecadesMarket/BoardData.lua` is the board shipped with the addon.
 
 For the Decades app/addon owner: this is everything the pipeline hands over. We do the
 work; the desktop app adds the `market` dataset to the sync, the addon shows a Market
@@ -88,7 +88,7 @@ market = {
 
   crafts = {                       -- recipe economics vs live AH prices
     priced = 751, total = 2490,    -- recipes whose mats AND output are AH-priced
-    top = { {spell=, out=, net_unit=, roi=, prof=}, ... },  -- top 15 by copper/unit
+    top = { {spell=, out=, net_unit=, roi=, prof=}, ... },  -- top 15 by copper per output
   },
 
   chars = {                        -- per-character boards (only when DecadesMarket
@@ -100,6 +100,8 @@ market = {
   },
 }
 ```
+
+`net_unit` (2.21.1) is copper per output after the house cut on every output the recipe makes: `net = sale*(1-0.05)*out_qty - reagent_cost`, then divide by `out_qty` (or by 1 when `out_qty` is missing). A one-output recipe is unchanged. Before 2.21.1 `out_qty` did not multiply the sale, so a multi-output recipe was far too low. `HANDOFF_2.21.1.md` has the worked example.
 
 Budget: lists are capped as noted (10–15 rows); whole dataset < 10 KB, so no chunking
 and no `DecadesGuildOpsInbox_Add` parts. If a future version needs more, we bump
