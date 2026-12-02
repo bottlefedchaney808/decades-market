@@ -1,4 +1,4 @@
--- UINew.lua -- the New page. Same list shape as the other BUY pages. Tools.New decides which rows qualify.
+-- UINew.lua -- the Enchanting page. Same list shape as the other BUY pages. Tools.New decides which rows qualify.
 
 local ADDON, ns = ...
 
@@ -12,20 +12,20 @@ local commas = Kit.commas
 local SORTS = { { "gain", "Gain", 64 }, { "roi", "Return", 72 }, { "level", "Level", 64 } }
 local LAYOUT = {
 	cols = {
-		{ right = 4, w = 40, head = "ILVL", help = "new:col:ilvl" },
-		{ right = 52, w = 56, head = "RETURN", help = "new:col:return" },
-		{ right = 116, w = 84, head = "GAIN", help = "new:col:gain" },
-		{ right = 208, w = 84, head = "INTO", help = "new:col:into" },
-		{ right = 300, w = 84, head = "BUY", help = "new:col:buy" },
-		{ right = 392, w = 130, head = "DUST", help = "new:col:dust", align = "LEFT" },
+		{ right = 4, w = 40, head = "ILVL", help = "enchanting:col:ilvl" },
+		{ right = 52, w = 56, head = "RETURN", help = "enchanting:col:return" },
+		{ right = 116, w = 84, head = "GAIN", help = "enchanting:col:gain" },
+		{ right = 208, w = 84, head = "INTO", help = "enchanting:col:into" },
+		{ right = 300, w = 84, head = "BUY", help = "enchanting:col:buy" },
+		{ right = 392, w = 130, head = "DUST", help = "enchanting:col:dust", align = "LEFT" },
 	},
-	nameHelp = "new",
+	nameHelp = "enchanting",
 }
 
 local function buildNew(page)
 	local P = {}
-	local st = TK.uiState("new")
-	P.head = TK.header(page, "New", "new")
+	local st = TK.uiState("enchanting")
+	P.head = TK.header(page, "Enchanting", "enchanting")
 	P.sorts = {}
 	local prev
 	for i, d in ipairs(SORTS) do
@@ -33,7 +33,7 @@ local function buildNew(page)
 		local b = button(page, d[2], d[3], 22, function()
 			st.sort = key
 			UI.Refresh(true)
-		end, nil, "new:sort_" .. key)
+		end, nil, "enchanting:sort_" .. key)
 		if i == 1 then b:SetPoint("TOPLEFT", page, "TOPLEFT", 0, -26) else b:SetPoint("LEFT", prev, "RIGHT", 6, 0) end
 		P.sorts[key] = b
 		prev = b
@@ -59,16 +59,16 @@ local function buildNew(page)
 end
 
 local function paintNew()
-	local P = UI.PageOf("new")
+	local P = UI.PageOf("enchanting")
 	if not P then return end
-	local st = TK.uiState("new")
+	local st = TK.uiState("enchanting")
 	local sort = st.sort or "gain"
 	for key, b in pairs(P.sorts) do b:SetActive(key == sort) end
 	P.list:SetLayout(LAYOUT)
 	local r = TK.call("New", { sort = sort })
 	local rows = type(r) == "table" and r.ok and r.rows or {}
 	if type(r) ~= "table" or not r.ok or #rows == 0 then
-		local title, sentence = TK.emptyText("new", r)
+		local title, sentence = TK.emptyText("enchanting", r)
 		P.list:SetEmpty(title, sentence)
 	else
 		P.list:SetEmpty("", "")
@@ -82,8 +82,8 @@ local function paintNew()
 	end
 end
 
-UI.RegisterPage("new", { build = buildNew, paint = paintNew })
+UI.RegisterPage("enchanting", { build = buildNew, paint = paintNew })
 
 if ns.RegisterSlash then
-	ns.RegisterSlash("new", function() UI.Show("new") end, "open the New page: gear listed under what it disenchants into")
+	ns.RegisterSlash("enchanting", function() UI.Show("enchanting") end, "open the Enchanting page: gear listed under what it disenchants into")
 end

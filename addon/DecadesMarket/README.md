@@ -1,4 +1,4 @@
-# Decades Market 2.23.0
+# Decades Market 2.23.1
 
 This folder is the live addon in `bottlefedchaney808/decades-market`. Commits before the 2.13.0 publish were handoff markdown through 2.7.0. `backups/game-20261127-2.12.4` is the newest full addon copy before 2.13.0. SavedVariables and `out/wow_market.db` are not in git.
 
@@ -16,7 +16,7 @@ have not scanned; without it everything works from our own scans.
   server's own limit is unknown), kept in the saved variables so it survives `/reload`.
   Progress shows in the window; a one-line summary prints at the end and a dump follows.
 - **Window** (`/dm`): a left rail, grouped so it can grow. MARKET: Pulse, Movers. BUY: Sniper,
-  Resets, New, Vendor flips, Shopping lists. SELL: Post (2.4.0: posts your bags at a smart price),
+  Resets, Enchanting, Vendor flips, Shopping lists. SELL: Post (2.4.0: posts your bags at a smart price),
   Bags (value plus a posting advisor), My auctions (undercuts, then the posting ledger).
   CRAFT: Craft profit, Farming (2.8.0). ME: Portfolio, Watchlist. Settings. An older saved tab still opens:
   `ledger` is My auctions, `snipe` is Sniper, `post` is the Post page. The item
@@ -139,9 +139,9 @@ A page for what is rising and worth sitting on. It is our own reading of the gui
 - **A leap, a one-seller wall, or a spike into growing supply is not a buy.** Show setups lists those as don't buy.
 - **Buy** opens the Buy panel. Gold, the cap, your own listings, item versions and Confirm are unchanged. **Watch** alerts at the buy price and at the target.
 
-## New, gear under its disenchant (2.23.0)
+## Enchanting, gear under its disenchant (2.23.1)
 
-The New page (`/dm new`, or `/dm open new`) lists armor and weapons whose current listing is cheaper than the expected sale of what a disenchant yields. The bands are the ones already installed with Decades GuildOps (`DecadesGuildOps_Sources`). Nothing from Enchantrix is copied, and the addon does not gain a dependency. Without those tables the page says they are not installed.
+The Enchanting page (`/dm enchanting`, or `/dm open enchanting`) lists armor and weapons whose current listing is cheaper than the expected sale of what a disenchant yields. 2.23.0 added the page. 2.23.1 is the name. The bands are the ones already installed with Decades GuildOps (`DecadesGuildOps_Sources`). Nothing from Enchantrix is copied, and the addon does not gain a dependency. Without those tables the page says they are not installed.
 
 A row qualifies when all of these hold. It is armor or a weapon (not a pick, a skinning knife, or another profession tool). It is uncommon, rare or epic, and it is not on the list of items that never disenchant. A band matches its quality, item level, and whether it counts as a weapon (a weapon, a shield, or a held off-hand). Every material in that band has a current listing. The gear's listing is strictly below the expected proceeds: each material's expected count times its listing, summed, then the house's 5%.
 

@@ -1,6 +1,6 @@
 # Market — handoff for the Decades app
 
-**Historical mount note for the five-tool Market page.** The live addon in this repository is **2.23.0** at `addon/DecadesMarket/`. The walkthrough for adding 2.17 through 2.21.1 to the Decades Market is `HANDOFF_2.21.1.md`. Do not replace `DecadesGuildOps/Features/Market*.lua` with `decades/Market.lua`. `HANDOFF_INTEGRATION.md` is the later integration note (its body is the 2.7.0 revision; its top says what is current). The "no sixth tab" rule and the "standalone addon is 2.0.0" sentence below are the 2.0 page. The standalone addon has grown past both.
+**Historical mount note for the five-tool Market page.** The live addon in this repository is **2.23.1** at `addon/DecadesMarket/`. The walkthrough for adding 2.17 through 2.21.1 to the Decades Market is `HANDOFF_2.21.1.md`. Do not replace `DecadesGuildOps/Features/Market*.lua` with `decades/Market.lua`. `HANDOFF_INTEGRATION.md` is the later integration note (its body is the 2.7.0 revision; its top says what is current). The "no sixth tab" rule and the "standalone addon is 2.0.0" sentence below are the 2.0 page. The standalone addon has grown past both.
 
 The Market page is running inside Decades now. This is how to make the install own it,
 so a Decades update does not delete it.
@@ -145,7 +145,7 @@ An update that regenerates the toc is what removes the page.
 
 ## The other addon
 
-`DecadesMarket` (separate addon; 2.0.0 when this note was written, **2.23.0** in this checkout) writes the SavedVariables the pipeline ingests
+`DecadesMarket` (separate addon; 2.0.0 when this note was written, **2.23.1** in this checkout) writes the SavedVariables the pipeline ingests
 (`/dmdump`) and also has its own window (`/dm`: watchlist, tooltips, bags, movers). It
 reads `DecadesMarketBoard` if present, so a synced board shows up there too. Leave it out
 of the Decades install: it is its own addon with its own toc, and the Decades page does

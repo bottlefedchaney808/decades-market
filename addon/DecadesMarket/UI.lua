@@ -1492,7 +1492,7 @@ UI.BODY_W, UI.BODY_H = BODY_W, BODY_H
 -- The navigation: a left rail of grouped pages. { page key, label, help reference }.
 local NAV = {
 	{ group = "MARKET", items = { { "pulse", "Pulse", "ui:pulse" }, { "movers", "Movers", "ui:movers" }, { "invest", "Invest", "invest" } } },
-	{ group = "BUY", items = { { "sniper", "Sniper", "sniper" }, { "reset", "Resets", "reset" }, { "new", "New", "new" }, { "flips", "Vendor flips", "flips" }, { "lists", "Shopping lists", "lists" } } },
+	{ group = "BUY", items = { { "sniper", "Sniper", "sniper" }, { "reset", "Resets", "reset" }, { "enchanting", "Enchanting", "enchanting" }, { "flips", "Vendor flips", "flips" }, { "lists", "Shopping lists", "lists" } } },
 	{ group = "SELL", items = { { "sell", "Post", "sell" }, { "bags", "Bags", "postlist" }, { "auctions", "My auctions", "undercut" } } },
 	{ group = "CRAFT", items = { { "craft", "Craft profit", "craft" }, { "farm", "Farming", "farm" } } },
 	{ group = "ME", items = { { "portfolio", "Portfolio", "portfolio" }, { "books", "Books", "books" }, { "watch", "Watchlist", "ui:watch" } } },
@@ -1503,7 +1503,7 @@ UI.NAV = NAV
 local ALIAS = { ledger = "auctions", resets = "reset", snipe = "sniper", list = "lists", shopping = "lists",
 	undercut = "auctions", undercuts = "auctions", post = "sell", posting = "sell", flip = "flips", vendor = "flips", portfolio = "portfolio",
 	farming = "farm", grind = "farm", gather = "farm", bookkeeper = "books", journal = "books", gold = "books",
-	invest = "invest", investments = "invest" }
+	invest = "invest", investments = "invest", new = "enchanting" }
 
 local state = { tab = "pulse", detail = nil, watchSel = nil, moversSource = "live", boardView = "movers",
 	pulseView = "over", catSel = nil, catMode = "map",
@@ -4407,7 +4407,7 @@ if ns.RegisterSlash then
 			for _, g in ipairs(NAV) do for _, it in ipairs(g.items) do names[#names + 1] = it[1] end end
 			if ns.Print then ns.Print("Usage: /dm open <page>   pages: " .. table.concat(names, ", ")) end
 		end
-	end, "open <page> - open the window on a page (pulse, movers, sniper, reset, new, lists, bags, auctions, craft, farm, portfolio, watch, settings)")
+	end, "open <page> - open the window on a page (pulse, movers, sniper, reset, enchanting, lists, bags, auctions, craft, farm, portfolio, watch, settings)")
 	ns.RegisterSlash("item", function(rest)
 		local id = modcall("Util", "ItemID", rest or "")
 		if id then

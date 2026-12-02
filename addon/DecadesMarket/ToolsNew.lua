@@ -1,4 +1,4 @@
--- ToolsNew.lua -- the New page (2.23.0). Gear listed cheaper than what a disenchant yields.
+-- ToolsNew.lua -- the Enchanting page (2.23.0). Gear listed cheaper than what a disenchant yields.
 --
 -- The yield is the disenchant bands already installed with Decades GuildOps (DecadesGuildOps_Sources).
 -- This file reads that data addon when it is present. It does not copy Enchantrix and it does not add a dependency.
@@ -245,7 +245,7 @@ local K = Tools.K
 local CAP = 200
 
 local function New(sort)
-	if not DE.Ensure() then return I.Fail("nodata") end
+	if not DE.Ensure() then return I.Fail("nosources") end
 	local si = I.ScanInfo()
 	if not si.items then return I.Fail("noscan") end
 	if si.ageH and si.ageH > K.SNIPE_MAX_SCAN_AGE_H then

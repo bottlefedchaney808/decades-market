@@ -8,7 +8,7 @@
 --   ToolsPrice.lua    weekday pattern, smart price
 --   ToolsPost.lua     posting and cancelling (the only places that post or cancel an auction)
 --   ToolsFlips.lua    vendor-to-auction flips
---   ToolsNew.lua      the New page: gear listed under its disenchant yield
+--   ToolsNew.lua      the Enchanting page: gear listed under its disenchant yield
 --   ToolsLists.lua    shopping lists
 --   Recipes.lua       GENERATED recipe table (tools/gen_recipes_lua.py)
 --   ToolsCraft.lua    recipe providers + craft profit
@@ -214,7 +214,6 @@ Tools.K = K
 -- ---------------------------------------------------------------- reasons (data, shared with HELP)
 Tools.REASONS = {
   noscan   = "Needs a scan: open the auction house and run /dm scan.",
-  nodata   = "The disenchant tables are not installed. They ship with Decades GuildOps' source data, which the New page reads when that data is present.",
   nobook   = "No order book for this item. Its price comes from Auctionator or it was never scanned here; scan the auction house.",
   stale    = "The last scan is too old to act on; scan again.",
   history  = "Needs more scan-days of history for this item.",
@@ -232,6 +231,7 @@ Tools.REASONS = {
   nowatch  = "The watchlist is not available.",
   pending  = "A seller lookup is already waiting for the auction house.",
   nodata   = "No remembered lookup for this item. Open the auction house and press the seller lookup button.",
+  nosources = "The disenchant tables are not installed. They ship with Decades GuildOps' source data, which the Enchanting page reads when that data is present.",
   bound    = "This item is soulbound: it cannot be posted on the auction house.",
   nocandidate = "This item has no reset candidate in the current view.",
   nobagitem = "That item is not in your bags, or every unit of it is soulbound.",
@@ -283,11 +283,11 @@ local function Why(...)
   return t
 end
 Tools.HELP = {
-  new = {
-    title = "New",
+  enchanting = {
+    title = "Enchanting",
     text = "Lists armor and weapons whose current listing is cheaper than the expected sale of what a disenchant yields. The yield comes from the disenchant bands already installed with Decades GuildOps: quality, item level, and weapon or armor. "
       .. "Each material is priced at its current listing, and the house keeps 5% of that sale. A profession tool is not listed. Buy, post and cancel are unchanged.",
-    unavailable = Why("nodata", "noscan", "stale"),
+    unavailable = Why("nosources", "noscan", "stale"),
     actions = {
       sort_gain = { title = "Sort: gain", text = "The gap between the listing and the expected sale of the materials, after the house's 5%, biggest first. This is the default." },
       sort_roi = { title = "Sort: return", text = "That gap divided by the listing, highest first. Favours a cheap piece over a large one with a smaller return." },
