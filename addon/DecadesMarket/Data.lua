@@ -1428,6 +1428,92 @@ local function ClassOf(id)
 end
 Data.ItemCategory = ClassOf
 
+-- ---------------------------------------------------------------- reset tabs (2.22.1)
+-- The Resets page does not use Data.CategoryOf. That grouping is the Pulse map: it files
+-- every consumable together, and it files meat with the food. A reset tab is narrower.
+--
+-- Consumables are the buffs. Class 0 subclasses: 1 potion, 2 elixir, 3 flask, 4 scroll,
+-- 5 food and drink. A potion covers a heal and a mana restore as well as a stat buff
+-- (Major Healing Potion, Major Mana Potion, Arcane Elixir, Flask of Supreme Power).
+-- EXTRA_BUFF is the same kind of use when the client files it somewhere else: weapon
+-- oils, sharpening stones, weightstones and poisons (subclass 8, or, for the lesser
+-- oils, enchanting), and one cooked food filed as "other".
+--
+-- Not a consumable: a crafting material, a fishing lure (Shiny Bauble and the other
+-- baits), a Sacred Candle or Holy Candle. Those candles are spell reagents. A lure is
+-- a consumable the client calls "other".
+--
+-- Materials are the goods used to craft those consumables (an alchemy or cooking
+-- reagent, including one the client did not file as a trade good) and the other real
+-- trade goods (class 7, and gems). A buff that is also a reagent stays a consumable.
+--
+-- Gear is armor and weapons. Not a profession tool: weapon subclass 14 (pick, skinning
+-- knife, blacksmith hammer, arclight spanner), subclass 20 (fishing poles), and the
+-- tools the client files as a part, a rod or a philosopher's stone.
+--
+-- Buy, post and cancel do not read this.
+local BUFF_SUB = { [1] = true, [2] = true, [3] = true, [4] = true, [5] = true }
+local EXTRA_BUFF = {
+  [2862] = true, [2863] = true, [2871] = true, [3239] = true, [3240] = true, [3241] = true,
+  [3824] = true, [3829] = true, [7964] = true, [7965] = true, [8956] = true,
+  [12404] = true, [12643] = true, [18262] = true,
+  [20744] = true, [20745] = true, [20746] = true, [20747] = true, [20748] = true, [20749] = true, [20750] = true,
+  [23122] = true, [23123] = true, [251525] = true,
+  [2892] = true, [2893] = true, [3775] = true, [3776] = true, [5237] = true, [6951] = true, [9186] = true,
+  [6947] = true, [6949] = true, [6950] = true, [8926] = true, [8927] = true, [8928] = true,
+  [8984] = true, [8985] = true, [10918] = true, [10920] = true, [10921] = true, [10922] = true, [20844] = true,
+  [217345] = true, [217346] = true, [217347] = true, [226374] = true, [228980] = true, [232611] = true, [234444] = true,
+  [275067] = true, [274947] = true, [277487] = true, [277489] = true, [277486] = true, [277485] = true,
+  [277488] = true, [277494] = true, [277495] = true, [277497] = true, [277496] = true, [277498] = true,
+  [277500] = true, [277501] = true, [277502] = true,
+}
+local NOT_BUFF = {
+  [6529] = true, [6530] = true, [6532] = true, [6533] = true, [6811] = true,
+  [17028] = true, [17029] = true,
+}
+local TOOL_SUB = { [14] = true, [20] = true }
+local TOOL = {
+  [2901] = true, [7005] = true, [5956] = true, [6219] = true, [10498] = true,
+  [6256] = true, [6365] = true, [6366] = true, [6367] = true, [12225] = true, [19022] = true, [19970] = true,
+  [6218] = true, [6339] = true, [11130] = true, [11145] = true, [16207] = true, [9149] = true,
+}
+local CRAFT_SKILL = { [171] = true, [185] = true } -- alchemy and cooking: they make the buffs
+local craftReagent
+
+local function isCraftReagent(id)
+  if not craftReagent then
+    craftReagent = {}
+    local recipes = ns.RecipeCatalog and ns.RecipeCatalog.recipes
+    if type(recipes) == "table" then
+      for _, rec in pairs(recipes) do
+        local regs = type(rec) == "table" and CRAFT_SKILL[rec[1]] and rec[7]
+        if type(regs) == "table" then
+          for i = 1, #regs, 2 do
+            local rid = regs[i]
+            if type(rid) == "number" then craftReagent[rid] = true end
+          end
+        end
+      end
+    end
+  end
+  return craftReagent[id] == true
+end
+
+-- Data.ResetScope(classID, subClassID, itemID) -> "consumables" | "materials" | "gear" | "other"
+-- "other" is shown on All and on no other tab. An unknown class is "other" unless the id
+-- itself is a known buff, tool or consumable-craft reagent.
+function Data.ResetScope(classID, subClassID, itemID)
+  classID, subClassID, itemID = tonumber(classID), tonumber(subClassID), tonumber(itemID)
+  if itemID and (NOT_BUFF[itemID] or TOOL[itemID]) then return "other" end
+  if classID == 2 and subClassID and TOOL_SUB[subClassID] then return "other" end
+  if itemID and EXTRA_BUFF[itemID] then return "consumables" end
+  if classID == 0 and subClassID and BUFF_SUB[subClassID] then return "consumables" end
+  if classID == 2 or classID == 4 then return "gear" end
+  if classID == 7 or classID == 3 then return "materials" end
+  if itemID and isCraftReagent(itemID) then return "materials" end
+  return "other"
+end
+
 Data.HEAT_MIN_SHARE = 0.025   -- smallest share of the heatmap's area a category may have
 Data.HEAT_CAP_Q = 0.99        -- an item's weight is capped at this quantile of all item values
 local CAT_CHUNK = 400   -- items classified per call, so a window paint never stalls

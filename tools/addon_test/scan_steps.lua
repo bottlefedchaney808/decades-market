@@ -1498,6 +1498,40 @@ function M.display()
       { 7, 11, "tradeother" }, { 7, 0, "tradeother" }, { 3, 2, "gems" }, { 0, 5, "cooking" }, { 0, 1, "consumables" }, { 2, 3, "gear" },
       { 4, 1, "gear" }, { 9, 1, "other" }, { 15, 0, "other" }, { nil, nil, "unknown" } }
     for _, c in ipairs(cases) do eq(D.CategoryOf(c[1], c[2]), c[3], "CategoryOf(" .. tostring(c[1]) .. "," .. tostring(c[2]) .. ")") end
+    -- 2.22.1 reset tabs. CategoryOf is unchanged (meat stays "cooking" on the Pulse map).
+    local scope = {
+      { 0, 1, 13444, "consumables" }, -- Major Mana Potion
+      { 0, 1, 13446, "consumables" }, -- Major Healing Potion
+      { 0, 2, 9155, "consumables" },  -- Arcane Elixir
+      { 0, 3, 13512, "consumables" }, -- Flask of Supreme Power
+      { 0, 5, 159, "consumables" },   -- food and drink
+      { 0, 4, 4425, "consumables" },  -- scroll
+      { 0, 8, 12404, "consumables" }, -- Dense Sharpening Stone, filed as "other"
+      { 7, 12, 20746, "consumables" }, -- Lesser Wizard Oil, filed as enchanting
+      { 0, 8, 6529, "other" },        -- Shiny Bauble
+      { 0, 8, 6532, "other" },        -- Bright Baubles
+      { 0, 14, 6533, "other" },       -- Aquadynamic Fish Attractor
+      { 15, 1, 17029, "other" },      -- Sacred Candle
+      { 15, 1, 17028, "other" },      -- Holy Candle
+      { 0, 0, 4358, "other" },        -- Rough Dynamite
+      { 0, 7, 14530, "other" },       -- bandage: not a potion
+      { 7, 8, 2672, "materials" },    -- Stringy Wolf Meat, a cooking material
+      { 7, 9, 2447, "materials" },    -- Peacebloom
+      { 7, 11, 3371, "materials" },   -- Empty Vial
+      { 3, 0, 1206, "materials" },    -- gem
+      { 12, 0, 5051, "materials" },   -- Dig Rat, a cooking reagent the client calls a quest item
+      { 2, 7, 1, "gear" },            -- sword
+      { 4, 1, 2, "gear" },            -- cloth
+      { 4, 0, 3, "gear" },            -- ring, neck, trinket
+      { 2, 14, 2901, "other" },       -- Mining Pick
+      { 2, 14, 7005, "other" },       -- Skinning Knife
+      { 2, 20, 6256, "other" },       -- Fishing Pole
+      { 7, 1, 10498, "other" },       -- Gyromatic Micro-Adjustor, a tool filed as a part
+      { nil, nil, nil, "other" },
+    }
+    for _, c in ipairs(scope) do
+      eq(D.ResetScope(c[1], c[2], c[3]), c[4], "ResetScope(" .. tostring(c[1]) .. "," .. tostring(c[2]) .. "," .. tostring(c[3]) .. ")")
+    end
     H.item_class = { [A] = { 2, 1 }, [B] = { 7, 5 }, [C_] = { 3, 0 }, [Dd] = { 0, 1 }, [E] = false, [6201] = false, [F] = { 3, 2 } }
     for k = 1, 4 do H.item_class[6000 + k] = { 7, 9 } end
     for k = 1, 3 do H.item_class[6100 + k] = { 7, 5 } end

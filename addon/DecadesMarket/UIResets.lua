@@ -2,8 +2,8 @@ local ADDON, ns = ... -- luacheck: ignore ADDON
 
 -- UIResets.lua -- the Resets page. Tools.Reset still returns every candidate. The page opens on Moving,
 -- which drops items with no measured sales (and weak evidence under one a day). Any evidence shows them again,
--- dimmed, under an UNPROVEN heading. Gear, Consumables and Materials are separate tabs. Choosing a row opens
--- every clear-to depth, the risk in words, the stress case, and watch / buy.
+-- dimmed, under an UNPROVEN heading. Gear, Consumables and Materials are separate tabs (Data.ResetScope).
+-- Choosing a row opens every clear-to depth, the risk in words, the stress case, and watch / buy.
 
 local UI = ns.UI
 if type(UI) ~= "table" or type(UI.TK) ~= "table" then return end
@@ -39,7 +39,6 @@ local SORT_FOR = {
 	materials = { "volume", "expected", "roi", "risk" },
 }
 local SORT_DEFAULT = { all = "evidence", gear = "volume", consumables = "volume", materials = "volume" }
-local MATERIAL = { herbs = true, ore = true, cloth = true, leather = true, enchanting = true, gems = true, tradeother = true }
 
 local LAYOUT = {
 	cols = {
@@ -56,10 +55,10 @@ local LAYOUT = {
 }
 
 local function scopeOf(id)
-	local k = ns.Data and ns.Data.ItemCategory and ns.Data.ItemCategory(id)
-	if k == "gear" then return "gear" end
-	if k == "consumables" or k == "cooking" then return "consumables" end
-	if MATERIAL[k] then return "materials" end
+	local face = ns.Data and ns.Data.ItemFace and ns.Data.ItemFace(id)
+	if ns.Data and ns.Data.ResetScope then
+		return ns.Data.ResetScope(face and face.classID, face and face.sub, id)
+	end
 	return "other"
 end
 

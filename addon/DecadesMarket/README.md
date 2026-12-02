@@ -1,4 +1,4 @@
-# Decades Market 2.22.0
+# Decades Market 2.22.1
 
 This folder is the live addon in `bottlefedchaney808/decades-market`. Commits before the 2.13.0 publish were handoff markdown through 2.7.0. `backups/game-20261127-2.12.4` is the newest full addon copy before 2.13.0. SavedVariables and `out/wow_market.db` are not in git.
 
@@ -138,6 +138,16 @@ A page for what is rising and worth sitting on. It is our own reading of the gui
 - A buy needs the rise (about 8%) and more than one sign that buyers want it: several up steps, the rise holding across windows, measured sales, or listings thinning. The line says how many to buy and the highest price.
 - **A leap, a one-seller wall, or a spike into growing supply is not a buy.** Show setups lists those as don't buy.
 - **Buy** opens the Buy panel. Gold, the cap, your own listings, item versions and Confirm are unchanged. **Watch** alerts at the buy price and at the target.
+
+## Reset tabs, what belongs on each (2.22.1)
+
+2.22.0 split Resets into Gear, Consumables and Materials using the same groups as the Pulse map. That put cooking meat with the food, every consumable-class item (a Shiny Bauble, a bomb) on Consumables, and every weapon (a Mining Pick, a Skinning Knife) on Gear. 2.22.1 sorts the tabs on their own.
+
+- **Consumables** are buffs you consume. Elixirs, flasks, food and drink, and potions that buff, heal or restore mana: a mana potion, a health potion, Arcane Elixir, Flask of Supreme Power. Scrolls, weapon oils, sharpening stones and poisons are buffs too. Not a crafting material, a fishing lure (Shiny Bauble, Nightcrawlers, Bright Baubles) or a spell candle (Sacred Candle, Holy Candle).
+- **Materials** are the goods used to craft those consumables (a herb, a vial, meat, and a cooking reagent the client did not file as a trade good) and the other trade goods: ore, bars, cloth, leather, enchanting dust, gems.
+- **Gear** is armor and weapons. Not a pick, a skinning knife, a blacksmith hammer, an arclight spanner, a fishing pole, or another profession tool.
+
+Buy, post and cancel checks are unchanged.
 
 ## Volume, and reset tabs (2.22.0)
 

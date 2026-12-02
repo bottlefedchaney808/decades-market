@@ -1,6 +1,6 @@
 # Decades Market → Decades plugin module — data contract v1
 
-**Current tree: addon 2.22.0** at `addon/DecadesMarket/` in this repository. The walkthrough for adding 2.17 through 2.21.1 is `HANDOFF_2.21.1.md`. Commits before the 2.13.0 publish were handoff markdown through 2.7.0. `out/decades/` is generated on the machine that runs the watcher and is not committed; `addon/DecadesMarket/BoardData.lua` is the board shipped with the addon.
+**Current tree: addon 2.22.1** at `addon/DecadesMarket/` in this repository. The walkthrough for adding 2.17 through 2.21.1 is `HANDOFF_2.21.1.md`. Commits before the 2.13.0 publish were handoff markdown through 2.7.0. `out/decades/` is generated on the machine that runs the watcher and is not committed; `addon/DecadesMarket/BoardData.lua` is the board shipped with the addon.
 
 For the Decades app/addon owner: this is everything the pipeline hands over. We do the
 work; the desktop app adds the `market` dataset to the sync, the addon shows a Market
