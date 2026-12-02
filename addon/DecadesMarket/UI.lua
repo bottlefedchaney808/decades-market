@@ -1492,7 +1492,7 @@ UI.BODY_W, UI.BODY_H = BODY_W, BODY_H
 -- The navigation: a left rail of grouped pages. { page key, label, help reference }.
 local NAV = {
 	{ group = "MARKET", items = { { "pulse", "Pulse", "ui:pulse" }, { "movers", "Movers", "ui:movers" }, { "invest", "Invest", "invest" } } },
-	{ group = "BUY", items = { { "sniper", "Sniper", "sniper" }, { "reset", "Resets", "reset" }, { "flips", "Vendor flips", "flips" }, { "lists", "Shopping lists", "lists" } } },
+	{ group = "BUY", items = { { "sniper", "Sniper", "sniper" }, { "reset", "Resets", "reset" }, { "new", "New", "new" }, { "flips", "Vendor flips", "flips" }, { "lists", "Shopping lists", "lists" } } },
 	{ group = "SELL", items = { { "sell", "Post", "sell" }, { "bags", "Bags", "postlist" }, { "auctions", "My auctions", "undercut" } } },
 	{ group = "CRAFT", items = { { "craft", "Craft profit", "craft" }, { "farm", "Farming", "farm" } } },
 	{ group = "ME", items = { { "portfolio", "Portfolio", "portfolio" }, { "books", "Books", "books" }, { "watch", "Watchlist", "ui:watch" } } },
@@ -4175,6 +4175,8 @@ local function buildRail()
 	local stepY = 21
 	if need + nItems * stepY > BODY_H then stepY = 20 end
 	if need + nItems * stepY > BODY_H then stepY = 19 end
+	if need + nItems * stepY > BODY_H then stepY = 18 end
+	if need + nItems * stepY > BODY_H then stepY = 17 end
 	for _, g in ipairs(NAV) do
 		if g.group then
 			local h = fs(rail, 9, K.dim, "LEFT")
@@ -4188,7 +4190,8 @@ local function buildRail()
 		for _, it in ipairs(g.items) do
 			local key, label, ref = it[1], it[2], it[3]
 			local b = CreateFrame("Button", nil, rail)
-			b:SetSize(RAIL_W - 4, 20)
+			local bh = stepY >= 20 and 20 or stepY
+			b:SetSize(RAIL_W - 4, bh)
 			b:SetPoint("TOPLEFT", rail, "TOPLEFT", 0, -y)
 			b.navKey, b.helpRef = key, ref
 			b.fill = b:CreateTexture(nil, "BACKGROUND")
@@ -4200,7 +4203,7 @@ local function buildRail()
 			b.bar:SetPoint("TOPLEFT", b, "TOPLEFT", 0, 0)
 			b.bar:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 0, 0)
 			b.bar:Hide()
-			b.label = fs(b, 12, K.muted, "LEFT")
+			b.label = fs(b, bh >= 20 and 12 or 11, K.muted, "LEFT")
 			b.label:SetPoint("LEFT", b, "LEFT", 12, 0)
 			b.label:SetText(label)
 			b.badgeBg = b:CreateTexture(nil, "ARTWORK")
@@ -4404,7 +4407,7 @@ if ns.RegisterSlash then
 			for _, g in ipairs(NAV) do for _, it in ipairs(g.items) do names[#names + 1] = it[1] end end
 			if ns.Print then ns.Print("Usage: /dm open <page>   pages: " .. table.concat(names, ", ")) end
 		end
-	end, "open <page> - open the window on a page (pulse, movers, sniper, reset, lists, bags, auctions, craft, farm, portfolio, watch, settings)")
+	end, "open <page> - open the window on a page (pulse, movers, sniper, reset, new, lists, bags, auctions, craft, farm, portfolio, watch, settings)")
 	ns.RegisterSlash("item", function(rest)
 		local id = modcall("Util", "ItemID", rest or "")
 		if id then

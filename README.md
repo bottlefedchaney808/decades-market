@@ -1,6 +1,6 @@
 # Decades Market
 
-**Current tree: addon 2.22.1.** `addon/DecadesMarket/DecadesMarket.toc` and `addon/DecadesMarket/Core.lua` both say 2.22.1. This repository (`bottlefedchaney808/decades-market`) is that tree. 2.22.1 sorts the Resets tabs: consumables are buffs (elixirs, flasks, food, and potions that buff, heal or restore mana), materials are the goods used to craft those plus other trade goods, and gear is armor and weapons without profession tools. 2.22.0 shows units a day on Resets, Invest and Sniper, and splits resets into those tabs. 2.21.1 finishes a scan that is already saving, keeps suggested posts one copper above a guildmate, reads every owned auction, and counts every crafted output on the pipeline board. The changelog is `addon/DecadesMarket/README.md`. Commits before the 2.13.0 publish were handoff markdown through 2.7.0. Addon snapshots are in `backups/game-*` (newest full copy before 2.13.0: `backups/game-20261127-2.12.4`). Not in git: SavedVariables (`backups/sv-*`, `dumps/`), `out/wow_market.db`, and `backups/DecadesMarket-53MB-overflow-20261124.lua`.
+**Current tree: addon 2.23.0.** `addon/DecadesMarket/DecadesMarket.toc` and `addon/DecadesMarket/Core.lua` both say 2.23.0. This repository (`bottlefedchaney808/decades-market`) is that tree. 2.23.0 adds the New page: gear listed cheaper than the expected sale of what it disenchants into, plus one or two tooltip lines for that yield. The disenchant tables are the ones already installed with Decades GuildOps. 2.22.1 sorts the Resets tabs: consumables are buffs (elixirs, flasks, food, and potions that buff, heal or restore mana), materials are the goods used to craft those plus other trade goods, and gear is armor and weapons without profession tools. 2.22.0 shows units a day on Resets, Invest and Sniper, and splits resets into those tabs. 2.21.1 finishes a scan that is already saving, keeps suggested posts one copper above a guildmate, reads every owned auction, and counts every crafted output on the pipeline board. The changelog is `addon/DecadesMarket/README.md`. Commits before the 2.13.0 publish were handoff markdown through 2.7.0. Addon snapshots are in `backups/game-*` (newest full copy before 2.13.0: `backups/game-20261127-2.12.4`). Not in git: SavedVariables (`backups/sv-*`, `dumps/`), `out/wow_market.db`, and `backups/DecadesMarket-53MB-overflow-20261124.lua`.
 
 The auction tools behind the Market page in Decades. Built to be part of that
 install, not a side project.
@@ -11,7 +11,7 @@ install, not a side project.
 `decades/MarketBoard.lua`. See `DECADES_HANDOFF.md` for mounting that page.
 
 The larger job — scanner, price store, pooled guild scans, desktop sync — is
-`HANDOFF_2.21.1.md` is the walkthrough for the Decades GM to add 2.17 through 2.21.1 into their Market. Do not replace their `Features/Market*.lua` with `decades/Market.lua`. `HANDOFF_INTEGRATION.md` (revision 4, written for addon 2.7.0; read its current-tree note first). The reference addon is `addon/DecadesMarket/` at 2.22.1. Its README covers 2.8.0 through 2.22.1. Section 0a of the integration handoff is only what was proven as of 2.7.0. Port the maths from the live folder. Do not treat the Python mover
+`HANDOFF_2.21.1.md` is the walkthrough for the Decades GM to add 2.17 through 2.21.1 into their Market. Do not replace their `Features/Market*.lua` with `decades/Market.lua`. `HANDOFF_INTEGRATION.md` (revision 4, written for addon 2.7.0; read its current-tree note first). The reference addon is `addon/DecadesMarket/` at 2.23.0. Its README covers 2.8.0 through 2.23.0. Section 0a of the integration handoff is only what was proven as of 2.7.0. Port the maths from the live folder. Do not treat the Python mover
 ranking as the spec.
 
 Formulas and thresholds through 2.7.0, for the addon and for the pipeline board (squeeze, breakout
@@ -44,7 +44,7 @@ Pipeline control stays on screen, disabled, and its tooltip says what produces o
 
 ## The other addon
 
-`addon/DecadesMarket/` (2.22.1 in this checkout) is the standalone addon: its own scanner, window (`/dm`),
+`addon/DecadesMarket/` (2.23.0 in this checkout) is the standalone addon: its own scanner, window (`/dm`),
 watchlist, tooltip trends, bag value, movers, and a momentum meter. 2.4.0 adds posting at a
 smart price, a weekday pattern and an in-game vendor-flip page. 2.5.0 adds cancel-and-repost
 from My auctions, a crafting-cost floor on the smart price, and 35 days of price history.

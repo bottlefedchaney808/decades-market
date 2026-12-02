@@ -140,11 +140,23 @@ local function PrintLines(tooltip, lines)
   end
 end
 
+-- One line for the expected disenchant sale, and a second only when the listing is under it.
+local function addDisenchant(lines, id)
+  local fn = ns.Disenchant and ns.Disenchant.Lines
+  if type(fn) ~= "function" then return end
+  local ok, extra = pcall(fn, id)
+  if not ok or type(extra) ~= "table" then return end
+  for i = 1, math.min(#extra, 2) do
+    if type(extra[i]) == "table" then lines[#lines + 1] = extra[i] end
+  end
+end
+
 local function Decorate(tooltip, id, link)
   local st = ns.Data and ns.Data.Stats and ns.Data.Stats(id)
   if type(st) ~= "table" then
     local lines = {}
     BookLines(lines, id)
+    addDisenchant(lines, id)
     PrintLines(tooltip, lines)
     return
   end
@@ -165,6 +177,8 @@ local function Decorate(tooltip, id, link)
   if type(st.market) == "number" and type(st.price) == "number" and st.price > 0 and st.market > st.price * 1.25 then
     lines[#lines + 1] = { "Market", Money(st.market) .. " " .. GREY .. "cheapest listing is a low outlier|r" }
   end
+
+  addDisenchant(lines, id)
 
   -- trend + range. The arrow and word ride on this one line: no extra tooltip lines.
   if settings.tooltipTrend ~= false then

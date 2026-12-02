@@ -1698,13 +1698,14 @@ local function InstantFace(id)
     if type(api) ~= "function" then return end
     local r = { api(id) }
     if type(r[3]) == "string" and r[3] ~= "" then face.typeName = r[3] end
+    if type(r[4]) == "string" and r[4] ~= "" then face.equip = r[4] end
     face.classID = tonumber(r[6])
     face.sub = tonumber(r[7])
   end)
   return face
 end
 
--- Data.ItemFace(id, withStats) -> { classID, sub, typeName, typeKey, ilvl, quality }
+-- Data.ItemFace(id, withStats) -> { classID, sub, typeName, typeKey, equip, ilvl, quality }
 -- withStats also reads the cached item (level and quality). An uncached item stays without them
 -- and is asked again a moment later; it is not dropped from an "any" filter.
 function Data.ItemFace(id, withStats)

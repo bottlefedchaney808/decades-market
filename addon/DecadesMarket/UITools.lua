@@ -166,11 +166,13 @@ local TITLE = {
 	throttled = "The auction house is busy", stuck = "The auction house stopped answering: log out and back in", noapi = "Not available on this client", noowned = "Your auctions are not known yet",
 	nobags = "Nothing in your bags is priced", norecipes = "No recipe data", nolist = "No such list", noitem = "Unknown item",
 	nodb = "Not ready yet", nowatch = "The watchlist is not available", bound = "Nothing here can be posted",
+	nodata = "Disenchant tables are not installed",
 	nopolestar = "Needs the Polestar addon", farmoff = "Polestar's Lookup is off",
 }
 local WHEN = {
 	sniper = "It fills after a scan, once an item has 3 recorded scan-days, 5 or more listings and a cheap listing about a quarter under its market price. Scan once a day: expect the first candidates on the third scan-day.",
 	reset = "Aggressive shows candidates from the very first scan, ranked with evidence first. Standard needs 3 scan-days of history and some sell-through evidence, conservative needs 4 days and fair evidence; sell-through comes from scans a few hours apart.",
+	new = "It fills after a scan, once the disenchant tables are installed and a green, blue or epic piece of gear is listed under the expected sale of its dust, shard or essence.",
 	lists = "Create a list, add items with a quantity and the highest price you will pay, and after each scan the lines you can buy at or under your caps appear here with their total.",
 	bags = "Prices come from a scan of the auction house. The estimate of how long each price takes to sell appears once you have scanned a few hours apart; until then the advice follows the order book only.",
 	auctions = "Open the auction house once so your auctions are read, then scan. Undercuts show after a scan newer than your last post; the history fills as you post and sell.",

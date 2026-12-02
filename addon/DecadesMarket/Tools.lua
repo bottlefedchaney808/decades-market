@@ -8,6 +8,7 @@
 --   ToolsPrice.lua    weekday pattern, smart price
 --   ToolsPost.lua     posting and cancelling (the only places that post or cancel an auction)
 --   ToolsFlips.lua    vendor-to-auction flips
+--   ToolsNew.lua      the New page: gear listed under its disenchant yield
 --   ToolsLists.lua    shopping lists
 --   Recipes.lua       GENERATED recipe table (tools/gen_recipes_lua.py)
 --   ToolsCraft.lua    recipe providers + craft profit
@@ -213,6 +214,7 @@ Tools.K = K
 -- ---------------------------------------------------------------- reasons (data, shared with HELP)
 Tools.REASONS = {
   noscan   = "Needs a scan: open the auction house and run /dm scan.",
+  nodata   = "The disenchant tables are not installed. They ship with Decades GuildOps' source data, which the New page reads when that data is present.",
   nobook   = "No order book for this item. Its price comes from Auctionator or it was never scanned here; scan the auction house.",
   stale    = "The last scan is too old to act on; scan again.",
   history  = "Needs more scan-days of history for this item.",
@@ -281,6 +283,25 @@ local function Why(...)
   return t
 end
 Tools.HELP = {
+  new = {
+    title = "New",
+    text = "Lists armor and weapons whose current listing is cheaper than the expected sale of what a disenchant yields. The yield comes from the disenchant bands already installed with Decades GuildOps: quality, item level, and weapon or armor. "
+      .. "Each material is priced at its current listing, and the house keeps 5% of that sale. A profession tool is not listed. Buy, post and cancel are unchanged.",
+    unavailable = Why("nodata", "noscan", "stale"),
+    actions = {
+      sort_gain = { title = "Sort: gain", text = "The gap between the listing and the expected sale of the materials, after the house's 5%, biggest first. This is the default." },
+      sort_roi = { title = "Sort: return", text = "That gap divided by the listing, highest first. Favours a cheap piece over a large one with a smaller return." },
+      sort_level = { title = "Sort: item level", text = "Highest item level first. An item whose level the client has not loaded yet is left off the list until it is known." },
+    },
+    columns = {
+      buy = { title = "Buy", text = "The current listing, which is what you would pay for one." },
+      into = { title = "Into", text = "The expected sale of the materials a disenchant yields, after the house keeps 5%. A tilde means the band is inferred." },
+      gain = { title = "Gain", text = "Into minus the listing. A row is here because this is above zero." },
+      ["return"] = { title = "Return", text = "Gain divided by the listing." },
+      ilvl = { title = "Item level", text = "The item level the client reports. It picks which disenchant band applies." },
+      dust = { title = "Dust", text = "The material a disenchant is most likely to produce. The value in Into counts every material, not only this one." },
+    },
+  },
   sniper = {
     title = "Sniper list",
     text = "Lists auction-house listings priced well below the item's market price (the price covering the cheapest 15% of listed quantity, never the single cheapest listing). "

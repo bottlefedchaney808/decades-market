@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Decades Market
 ## Author: Zinko
-## Version: 2.22.1
+## Version: 2.23.0
 ## X-Website: https://github.com/bottlefedchaney808
 ## X-Category: Auction/Economy
 ## Notes: Auction-house trading companion with its own scanner: price history, watchlist and alerts, item tooltip trends, bag value, market movers and a main window (/dm). Auctionator is optional. Also dumps prices, your crafting profile and bags to SavedVariables for an external Python pipeline (/dmdump).
@@ -40,6 +40,7 @@ ToolsPortfolio.lua
 ToolsBuy.lua
 ToolsLive.lua
 ToolsResetLive.lua
+ToolsNew.lua
 ToolsFarm.lua
 ToolsPerf.lua
 Watch.lua
@@ -49,6 +50,7 @@ Minimap.lua
 UI.lua
 UITools.lua
 UIResets.lua
+UINew.lua
 UIInvest.lua
 UISell.lua
 UIPost.lua

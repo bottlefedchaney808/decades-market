@@ -100,7 +100,7 @@ function M.tools()
     end
     check(ns.db.tools and ns.db.tools.lists and ns.db.tools.settings.resetMode == "standard", "saved defaults")
     -- every tool has help; every reason named in the help exists; actions carry the same fields
-    for _, key in ipairs({ "sniper", "post", "postlist", "undercut", "craft", "sellers", "reset", "portfolio", "lists", "farm", "books" }) do
+    for _, key in ipairs({ "sniper", "post", "postlist", "undercut", "craft", "sellers", "reset", "new", "portfolio", "lists", "farm", "books" }) do
       local h = T.HELP[key]
       check(h and h.title and h.text and #h.text > 80, "help for " .. key)
       for rk in pairs(h.unavailable or {}) do check(T.REASONS[rk] == h.unavailable[rk], "help reason " .. rk) end
@@ -113,7 +113,7 @@ function M.tools()
     check(T.HELP.reset.actions.watch, "reset watch help")
     env = env_setup(ns)
     local subs = say("/dm help")
-    for _, s in ipairs({ "snipe", "post", "undercut", "craft", "sellers", "reset", "portfolio", "list" }) do
+    for _, s in ipairs({ "snipe", "post", "undercut", "craft", "sellers", "reset", "new", "portfolio", "list" }) do
       check(has(subs, "/dm " .. s), "/dm " .. s .. " not registered")
     end
   end)
@@ -505,7 +505,7 @@ function M.tools()
     H.item_class = H.item_class or {}
     H.item_class[9001] = { 4, 0 }
     H.item_class[9003] = { 0, 0 }
-    local pages = { "pulse", "sniper", "reset", "invest", "flips", "lists", "sell", "bags", "auctions", "craft", "portfolio", "books", "watch", "movers", "settings" }
+    local pages = { "pulse", "sniper", "reset", "new", "invest", "flips", "lists", "sell", "bags", "auctions", "craft", "portfolio", "books", "watch", "movers", "settings" }
     for _, key in ipairs(pages) do
       local mark = #H.chat
       UI.Show(key); H.advance(0.2)
@@ -523,7 +523,7 @@ function M.tools()
     UI.Show("shopping"); eq(UI.state.tab, "lists")
     UI.Show("resets"); eq(UI.state.tab, "reset")
     local rail = texts()
-    for _, label in ipairs({ "Sniper", "Resets", "Invest", "Vendor flips", "Shopping lists", "Post", "Bags", "My auctions", "Craft profit", "Portfolio", "Books", "Watchlist" }) do
+    for _, label in ipairs({ "Sniper", "Resets", "New", "Invest", "Vendor flips", "Shopping lists", "Post", "Bags", "My auctions", "Craft profit", "Portfolio", "Books", "Watchlist" }) do
       check(has(rail, label), "rail shows " .. label)
     end
     UI.Show("bags"); H.advance(0.2)
@@ -600,6 +600,79 @@ function M.tools()
     H.fire_event("BAG_UPDATE_DELAYED")
     T.Invalidate()
     UI.Hide()
+  end)
+
+  step("the New page lists gear listed under its disenchant", function()
+    local UI = ns.UI
+    local function texts()
+      local out = {}
+      for _, w in ipairs(H.widgets) do
+        if w.__.type == "FontString" and w:IsVisible() then
+          local tx = w:GetText()
+          if tx and tx ~= "" then out[#out + 1] = H.stripColor(tx) end
+        end
+      end
+      return table.concat(out, "\n")
+    end
+    local missing = T.New()
+    eq(missing.ok, false, missing.reason or "new without tables")
+    eq(missing.reasonKey, "nodata")
+    local took = ns.Disenchant.Take({
+      bands = "2,a,56,60,10,0|2,w,56,60,30,0",
+      tables = {
+        [10] = "14344,5000,50,1,1,1|16203,20000,300,1,2,0|16204,75000,1120,1,2,0",
+        [30] = "16204,100000,1000,1,1,0",
+      },
+      none = "9122",
+    })
+    eq(took, true, "the fixture bands load")
+    H.item_class = H.item_class or {}
+    H.item_class[9104] = { 4, 1 }
+    H.item_class[9103] = { 4, 1 }
+    H.item_class[9110] = { 4, 1 }
+    H.item_class[9116] = { 2, 14 }
+    H.item_class[9122] = { 4, 1 }
+    for _, id in ipairs({ 9104, 9103, 9110, 9116, 9122, 14344, 16203, 16204 }) do H.item_cache[id] = true end
+    env.build(9104, { levels = { { 200, 1 } } })
+    env.build(9103, { levels = { { 10, 1 } } })
+    env.build(9110, { levels = { { 50000, 1 } } })
+    env.build(9116, { levels = { { 10, 1 } } })
+    env.build(9122, { levels = { { 10, 1 } } })
+    env.build(14344, { levels = { { 10000, 5 } } })
+    env.build(16203, { levels = { { 1000, 5 } } })
+    env.build(16204, { levels = { { 100, 20 } } })
+    env.commit(0.5)
+    local r = T.New({ sort = "gain" })
+    check(r.ok, r.reason or "new")
+    local by = idset(r.rows)
+    check(by[9104], "a cheap uncommon piece qualifies")
+    check(not by[9110], "a listing above the dust does not")
+    check(not by[9116], "a mining pick is not gear")
+    check(not by[9122], "an item that never disenchants does not")
+    check(not by[9103], "a common piece does not")
+    eq(by[9104].buy, 200)
+    check(by[9104].into > 800 and by[9104].into < 900, "expected sale after the cut, got " .. tostring(by[9104].into))
+    eq(by[9104].gain, by[9104].into - by[9104].buy)
+    eq(by[9104].dust, 16204)
+    local deal = ns.Disenchant.Lines(9104)
+    eq(#deal, 2, "a deal gets two tooltip lines")
+    check(has(deal[1][1], "Disenchants into") and not has(deal[1][1], "News"), "the first line names the yield")
+    eq(deal[2][1], "Under that")
+    local dear = ns.Disenchant.Lines(9110)
+    eq(#dear, 1, "a piece above the dust gets the yield only")
+    eq(ns.Disenchant.Lines(9116), nil)
+    eq(ns.Disenchant.Lines(9103), nil)
+    local mark = #H.chat
+    UI.Show("new"); H.advance(0.2)
+    eq(UI.state.tab, "new")
+    local page = texts()
+    check(has(page, "New") and not has(page, "News"), "the page is named New")
+    check(has(page, "9104") and not has(page, "9110") and not has(page, "9116"), "the list shows the deal: " .. page:sub(1, 500))
+    local opened = say("/dm new")
+    eq(UI.state.tab, "new", opened)
+    say("/dm open new")
+    eq(UI.state.tab, "new")
+    check(not has(chatSince(mark), "Window error"), "new page error")
   end)
 
   -- ---------------------------------------------------------------- craft profit
@@ -4154,7 +4227,7 @@ function M.tools_real()
   step("every page of the window paints on the real store", function()
     local UI = ns.UI
     local mark = #H.chat
-    for _, key in ipairs({ "pulse", "sniper", "flips", "lists", "sell", "bags", "auctions", "ledger", "craft", "farm", "portfolio", "books", "watch", "movers", "settings", "reset" }) do
+    for _, key in ipairs({ "pulse", "sniper", "flips", "lists", "sell", "bags", "auctions", "ledger", "craft", "farm", "portfolio", "books", "watch", "movers", "settings", "new", "reset" }) do
       UI.Show(key)
       H.advance(0.1)
       if key == "ledger" then eq(UI.state.tab, "auctions", "ledger opens My auctions") end
